@@ -1,83 +1,79 @@
-# MemorySleep
+# MemorySleep-2
 
-模仿人类记忆的情感化记忆系统。外界文字进来后，系统按内置的人格和动机打分，写成带情绪倾向的短期记忆，存进 JSON。睡觉时模型逐条判断，合格的转成长期记忆（本地向量库），不合格的忘掉。新输入进来之前，还会先去长期记忆里翻一翻，把想起的旧事塞进提示词。
+MemorySleep-2 让你在终端和一个有记忆的角色聊天。默认角色是年轻时的徐福贵。你写一段他经历过的事，程序先存成短期记忆。执行「睡眠」后，值得记住的事会进入长期记忆。以后聊到相关话题时，福贵可以翻出旧事再回答。
 
-## 怎么用
+## 第一次运行
 
-### 配好 .env
+在 Windows 下双击 `install-dependencies.cmd`。它会创建项目专用环境 `.venv-memorysleep`，安装并检查所需依赖。
 
-文件里要有两组密钥，一组聊天模型，一组 embedding 模型（用来判重和回忆）
+如果用 VS Code，按 `Ctrl+Shift+P`，搜索 `Python: Select Interpreter`，选安装完成时显示的解释器路径。然后新开一个终端，后面的命令就可以用 `python` 运行。
 
-```env
-API_KEY=sk-你的密钥
-MODEL_NAME=deepseek-chat
-BASE_URL=https://api.deepseek.com/v1
+也可以在项目目录的 PowerShell 里启动安装。
 
-EMBEDDING_API_KEY=sk-你的密钥
-EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
-EMBEDDING_MODEL=BAAI/bge-m3
+```powershell
+.\install-dependencies.cmd
 ```
 
-### 准备输入
+项目目录里的 `.env` 要配置两组模型。聊天模型负责打分、决定查什么和回答，需要支持 OpenAI 兼容的工具调用。向量模型负责比较两段内容有多相似。已有 `.env` 的话，检查这六项是否填好即可。
 
-写好 `information.txt`，用 `###` 把内容切成若干片段。一片段就是一条记忆。
+```dotenv
+API_KEY=聊天模型密钥
+MODEL_NAME=聊天模型名称
+BASE_URL=聊天模型接口地址
 
-### 跑起来
+EMBEDDING_API_KEY=向量模型密钥
+EMBEDDING_MODEL=向量模型名称
+EMBEDDING_BASE_URL=向量模型接口地址
+```
 
-在项目目录里执行：
+### 1. 写一段经历
+
+用 `information.txt` 里的现有内容，或者另存一份小样本。每段开头写故事时间，多段之间用 `###` 隔开。
+
+```text
+【1946-03-08 19:00】我看见龙二在赌桌上偷偷拨了骰盅。
+###
+【1946-03-08 19:05】龙二又拨了骰盅，还往袖子里藏了一粒骰子。
+```
+
+### 2. 导入，再整理
 
 ```powershell
 python main.py
+python main.py short
+python main.py sleep
 ```
 
-跑完打开 `short_term_memory.json`，能看到新写入的记忆。每次运行都是追加，不会覆盖旧数据。
+第一条命令导入 `information.txt`，第二条查看待整理的经历，第三条整理记忆。默认每导入 5 条会提示按 Enter 睡眠一次。最后剩下几条时，可以手动运行 `python main.py sleep`。
 
-### 睡觉（巩固成长期记忆）
+睡眠时，每条经历会按分数处理。默认达到 50 分才存入长期库。如果长期库里已有相似的记忆，新细节会合并到原记录，两次的时间和原文都会保留。低于 50 分的经历会从短期库移除。打开 `sleep_log.jsonl` 可以看每条经历的去向。
 
-白天记完，晚上跑一次：
+### 3. 和福贵聊天
 
 ```powershell
-python consolidate.py
+python chat.py
 ```
 
-每条短期记忆按四个分数加权算一个巩固分，过线的存进长期记忆库（`chroma_db` 文件夹），连着的打分、时间、原文一起存；不过线的忘掉。存入线在 `config.py` 的 `SAVE_SCORE` 里调。全部处理完，短期库清空。每条记忆的去向都记录在 `sleep_log.jsonl` 里。
+如果导入了上面的例子，可以试着问「龙二那天在赌桌上干了什么？」程序会显示这轮有没有查记忆。接着问「后来呢？」，回答时还能参考最近两轮查到的内容。输入 `exit` 退出。
 
+## 常用命令
 
+| 想做什么 | 命令 |
+| --- | --- |
+| 导入其他文本 | `python main.py ingest "经历.txt"` |
+| 查看短期记忆 | `python main.py short` |
+| 查看短期和长期各有几条 | `python main.py status` |
+| 手动整理短期记忆 | `python main.py sleep` |
+| 清空长期记忆 | `python main.py clear-long`，输入 `yes` 后删除长期库中的记录 |
 
-## 换模型
+## 想改哪里，就看哪里
 
-改 `.env` 三行就行，代码不用动。走 OpenAI 兼容接口，DeepSeek 和通义、Kimi 这类服务都能接。
+| 想调整的内容 | 在哪里改 |
+| --- | --- |
+| 换角色、改说话风格 | `config.py` 中的 `PERSONA`、`MOTIVATION` 和 `ANSWER_SYSTEM` |
+| 调整什么值得记 | `config.py` 中的 `SCORING_RULES`、`SCORE_WEIGHTS` 和 `SAVE_SCORE` |
+| 减少相似经历误合并 | 调高 `config.py` 中的 `SIMILARITY_THRESHOLD` |
+| 改睡眠频率或聊天回忆窗口 | `config.py` 中的 `SLEEP_EVERY` 和 `RECENT_RECALL_TURNS` |
+| 换模型、接口地址或密钥 | `.env` |
 
-```env
-API_KEY=sk-你的密钥
-MODEL_NAME=你的模型名
-BASE_URL=对应服务的接口地址
-```
-
-
-## 一条记忆有什么
-
-- `raw_content` 原文片段
-- `summary` 第一人称的一句话概括
-- `timestamp` 时间
-- 四个分数。名字是情感冲击、动机吻合、反常程度和兴趣指数，口径写在 `persona.py`
-- `repeat_count` 重复次数，目前固定写 1，重复判断还没做
-
-## 文件
-
-- `main.py` 入口，读输入、调模型、判重、写短期记忆，还会把想起的旧记忆塞进提示词
-- `models.py` 创建聊天模型，配置都在 `.env`
-- `embeddings.py` 把文本变成向量，给判重和回忆用
-- `vector_store.py` 长期记忆库（本地 Chroma），存入、判重、回忆都在这
-- `consolidate.py` 睡觉命令：预筛、模型判决、入库、清空短期库
-- `config.py` 巩固分权重、遗忘线、判重阈值这些参数，调优只改这里
-- `persona.py` 人格、动机和打分口径
-- `schemas.py` 记忆和判决的字段定义
-- `short_memory_store.py` 读写短期记忆 JSON
-- `tools.py` 时间工具
-
-## 依赖
-
-```powershell
-pip install langchain-openai langchain-core python-dotenv pydantic chromadb
-```
+短期记忆在 `short_term_memory.json`，长期记忆在 `chroma_db/`，聊天记录在 `chat_history.json`。

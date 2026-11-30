@@ -1,154 +1,146 @@
-import os
-from dotenv import load_dotenv
+"""导入经历，或从终端管理短期记忆和长期向量库。"""
+
+import argparse
+import re
+from pathlib import Path
+
 from langchain_core.prompts import ChatPromptTemplate
+
+import config
+import consolidate
 import short_memory_store
 import vector_store
-from config import TOP_K
-from models import get_llm
-from persona import MOTIVATION, PERSONA, SCORING_RULES
+from models import get_llm, structured_output
 from schemas import MemoryRecord
-from tools import ask_model_for_time
 
-load_dotenv()                       # 从 .env 读密钥和模型配置
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_INPUT = os.path.join(BASE_DIR, "information.txt")
-
-# ========== 模型 ==========
-
-llm = get_llm()
-
-# ========== 提示词==========
-
-SYSTEM_PROMPT = """你是「林一鸣」本人的记忆编码系统。
-你不是旁观的分析师，你就是他本人：用他的眼睛看信息，用他的标准判断信息值不值得记住。
-
-【人格设定】
-{persona}
-
-【当前动机】
-{motivation}
-
-【打分口径】
-{scoring_rules}
-
-要求：
-1. summary 用第一人称、口语化的一句话概括，像他脑子里冒出来的念头；
-2. raw_content 必须原样复制我给你的片段，一个字都不要改；
-3. timestamp 直接填我给你的当前时间，不要自己编；
-4. 四个分数都要根据上面的口径认真区分高低，不要都给 50 这种中间值。
-
-"""
-#==========================
-HUMAN_PROMPT = """
-
-【当前时间】{current_time}
-
-【想起的旧记忆】
-{old_memories}
-
-【外界输入片段】
-{information}
-
-请输出这条记忆的元数据。
-"""
-#===============
-
-prompt = ChatPromptTemplate.from_messages(
-    [
-        ("system", SYSTEM_PROMPT),
-        ("human", HUMAN_PROMPT),
-    ]
-)
-
-# ========== 3. 核心 Chain：提示词 -> 模型 -> 结构化元数据 ==========
+# 每段经历开头的故事时间，例如【1946-02-15 03:00】。
+TIME_TAG = re.compile(r"^【(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)】\s*")
 
 
-memory_chain = prompt | llm.with_structured_output(MemoryRecord)
+def read_and_split(path) -> list:
+    text = Path(path).read_text(encoding="utf-8-sig")
+    segments = []
+    for piece in text.split(config.SEGMENT_SEPARATOR):
+        piece = piece.strip()
+        if piece:
+            segments.append(piece)
+    return segments
 
-#切割文本函数
-def read_and_split(path: str) -> list:
-    """读取输入文本，用关键字 ### 切割成若干独立片段"""
-    with open(path, "r", encoding="utf-8") as f:
-        text = f.read()
-    informations = []
-    for i in text.split("###"):
-        if i.strip()!="":
-            informations.append(i.strip()) 
-    return informations                 # 丢掉空片段
 
-#处理文本函数
-def process_file(path: str) -> list:
-    
-    # 时间由工具获取：让模型调用 get_current_time，本地执行拿到真实时间
-    current_time = ask_model_for_time(llm)
-    print(f"[时间工具] 本次记忆时间：{current_time}\n")
+def take_a_nap(done: int, total: int) -> None:
+    print(f"\n已处理 {done}/{total} 条，按 Enter 开始睡觉。")
+    try:
+        input()
+    except EOFError:
+        print("开始整理记忆。")
+    consolidate.sleep()
+
+
+def process_file(path, model=None) -> list:
+    segments = read_and_split(path)
+    events = []
+    for number, segment in enumerate(segments, start=1):
+        match = TIME_TAG.match(segment)
+        if not match:
+            raise ValueError(f"第 {number} 段开头缺少时间标记，例如【1946-03-09 10:30】。")
+        information = segment[match.end():].strip()
+        if not information:
+            raise ValueError(f"第 {number} 段缺少正文。")
+        events.append((match.group(1), information))
+
+    if not events:
+        return []
+
+    if model is None:
+        model = get_llm()
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", config.SYSTEM_PROMPT),
+        ("human", config.HUMAN_PROMPT),
+    ])
+    memory_chain = prompt | structured_output(model, MemoryRecord)
 
     results = []
-    # ---------- 对话 / 处理循环：一个片段 = 一条短期记忆 ----------
-    for i, information in enumerate(read_and_split(path), start=1):
-        print(f"--- 片段 {i} ---")
-        print(f"原文：{information[:40]}...")
+    for number, (timestamp, information) in enumerate(events, start=1):
+        print(f"\n片段 {number}（{timestamp}）｜{information[:40]}")
+        old_hits = vector_store.search_similar(information, k=config.TOP_K)
+        old_memories = []
+        for hit in old_hits:
+            old_memories.append(f"- {hit['summary']}")
+            print(f"想起旧记忆：{hit['summary']}（相似度 {hit['similarity']:.2f}）")
 
-        # 【回忆】编码前先去长期库翻一翻，把相关的旧记忆塞进提示词
-        old_hits = vector_store.search_similar(information, k=TOP_K)
-        if old_hits:
-            print("想起相关的旧记忆：")
-            for hit in old_hits:
-                print(f"  - {hit['summary']}（相似度 {hit['similarity']:.2f}）")
-        old_memories = (
-            "\n".join(f"- {hit['summary']}" for hit in old_hits)
-            if old_hits
-            else "（还没有想起相关的旧记忆）"
-        )
+        record = memory_chain.invoke({
+            "persona": config.PERSONA,
+            "motivation": config.MOTIVATION,
+            "scoring_rules": config.SCORING_RULES,
+            "current_time": timestamp,
+            "information": information,
+            "old_memories": "\n".join(old_memories) or "（还没有想起相关的旧记忆）",
+        })
+        if record is None or not record.summary.strip():
+            raise ValueError(f"模型没有为第 {number} 段返回有效记忆。")
 
-        # 调用 Chain：模板填参 -> 模型推理 -> 结构化输出
-        record: MemoryRecord = memory_chain.invoke(
-            {
-                "persona": PERSONA,
-                "motivation": MOTIVATION,
-                "scoring_rules": SCORING_RULES,
-                "current_time": current_time,
-                "information": information,
-                "old_memories": old_memories,
-            }
-        )
-
-        
-        record.timestamp = current_time
-
+        record.summary = record.summary.strip()
         record.raw_content = information
-        record.repeat_count = 1  # 新出现的事，先记成第 1 次
-
-        # 【判重】长期库里已经有同一件事，就只把重复次数加一，不再写新记忆
-        hit = vector_store.find_repeat(record.summary)
-        if hit:
-            vector_store.add_repeat(hit)
-            print(f"判重：和已存的「{hit['summary'][:30]}...」是同一件事，重复次数 +1\n")
-            continue
-
-        # 【写入短期记忆】落盘到 JSON 记忆库
+        record.timestamp = timestamp
+        record.repeat_count = 1
+        record.source = "event"
         short_memory_store.append_record(record)
-
-        print(f"概括：{record.summary}")
-        print(
-            f"打分：情感冲击 {record.emotional_impact} | 动机吻合 {record.motivation_match} "
-            f"| 反常程度 {record.anomaly} | 兴趣指数 {record.interest_score} "
-            f"| 重复次数 {record.repeat_count}\n"
-        )
         results.append(record)
+        print(f"已写入短期记忆：{record.summary}")
+
+        if config.SLEEP_EVERY > 0 and number % config.SLEEP_EVERY == 0:
+            take_a_nap(number, len(events))
 
     return results
 
 
+def show_short_memory() -> None:
+    records = short_memory_store.load_memory()
+    if not records:
+        print("短期记忆为空。")
+        return
+    for number, record in enumerate(records, start=1):
+        if not isinstance(record, dict) or not record.get("summary"):
+            print(f"{number}. （缺少摘要）")
+            continue
+        print(f"{number}. {record.get('timestamp', '?')}｜{record['summary']}")
 
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command")
+    ingest = commands.add_parser("ingest", help="从文本追加经历到短期记忆")
+    ingest.add_argument("path", nargs="?", type=Path, default=config.DEFAULT_INPUT)
+    commands.add_parser("short", help="查看短期记忆")
+    commands.add_parser("status", help="查看短期和长期记忆的条数")
+    commands.add_parser("sleep", help="整理短期记忆")
+    clear = commands.add_parser("clear-long", help="清空长期向量库")
+    clear.add_argument("--yes", action="store_true", help="确认清空，跳过交互确认")
+    args = parser.parse_args()
+
+    if args.command == "status":
+        short_count = len(short_memory_store.load_memory())
+        print(f"短期记忆 {short_count} 条，长期记忆 {vector_store.memory_count()} 条。")
+    elif args.command == "short":
+        show_short_memory()
+    elif args.command == "sleep":
+        consolidate.sleep()
+    elif args.command == "clear-long":
+        if not args.yes:
+            try:
+                confirmation = input("清空长期向量库无法撤销。输入 yes 确认：")
+            except EOFError:
+                confirmation = ""
+            if confirmation.strip().lower() != "yes":
+                print("已取消清空。")
+                return
+        deleted = vector_store.clear_memories()
+        print(f"长期向量库已清空，共删除 {deleted} 条。")
+    else:
+        path = args.path if args.command == "ingest" else config.DEFAULT_INPUT
+        print(f"开始读取 {path}")
+        process_file(path)
 
 
 if __name__ == "__main__":
-    input_file =  DEFAULT_INPUT
-
-
-
-    print(f"开始读取输入：{input_file}\n" + "=" * 60)
-    process_file(input_file)
-    
+    main()

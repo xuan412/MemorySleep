@@ -27,3 +27,8 @@ class MemoryRecord(BaseModel):
         ge=1,
         description="重复次数：这条内容是第几次出现，新记忆填 1",
     )
+
+    source: str = Field(
+        default="event",
+        description="来源：event = 自己经历的事，chat = 跟人聊过的话",
+    )

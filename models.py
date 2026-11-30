@@ -1,25 +1,23 @@
-# models.py —— 模型统一从这里创建
-# 换模型就改 .env 里的 MODEL_NAME、API_KEY、BASE_URL，代码不用动。
-# 走 OpenAI 兼容接口就行，DeepSeek、通义、Kimi 这些都能接。
+"""从统一配置创建聊天模型。"""
 
-import os
-
-from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 
-load_dotenv()
+import config
 
 
 def get_llm() -> ChatOpenAI:
-    """按 .env 的配置建一个聊天模型"""
-    api_key = os.getenv("API_KEY") 
-
-   
-    base_url = os.getenv("BASE_URL") 
-
     return ChatOpenAI(
-        model=os.getenv("MODEL_NAME"),
-        api_key=api_key,
-        base_url=base_url,
-        temperature=0.2,
+        model=config.MODEL_NAME,
+        api_key=config.API_KEY,
+        base_url=config.BASE_URL,
+        temperature=config.MODEL_TEMPERATURE,
+    )
+
+
+def structured_output(model, schema):
+    """用函数调用返回经过 Pydantic 校验的对象。"""
+    return model.with_structured_output(
+        schema,
+        method=config.STRUCTURED_OUTPUT_METHOD,
+        tool_choice=config.STRUCTURED_TOOL_CHOICE,
     )

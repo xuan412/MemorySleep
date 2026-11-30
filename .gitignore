@@ -2,5 +2,9 @@
 short_term_memory.json
 __pycache__
 .venv
+.venv-memorysleep/
 chroma_db/
 sleep_log.jsonl
+chat_history.json
+short_term_memory.json.lock
+chroma_db.lock
