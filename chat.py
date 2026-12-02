@@ -1,6 +1,10 @@
-"""在终端与福贵聊天，保留对话和最近检索结果的引用。"""
+"""在终端与福贵聊天。聊天记录按节点树保存，支持撤回、重试和分支。"""
 
 import json
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
@@ -8,23 +12,172 @@ import config
 import tools
 from models import get_llm
 
+STATE_VERSION = 2
 
-def load_history() -> list:
+
+def _empty_state() -> dict:
+    return {"version": STATE_VERSION, "seq": 0, "active": None, "nodes": {}}
+
+
+def _migrate(turns: list) -> dict:
+    """把旧的扁平列表迁移成一条链。"""
+    state = _empty_state()
+    parent = None
+    for turn in turns:
+        if not isinstance(turn, dict):
+            continue
+        state["seq"] += 1
+        node = {
+            "id": uuid4().hex,
+            "parent": parent,
+            "seq": state["seq"],
+            "user": turn.get("user", ""),
+            "assistant": turn.get("assistant", ""),
+            "time": turn.get("time", ""),
+            "recall": turn.get("recall", {}),
+        }
+        state["nodes"][node["id"]] = node
+        parent = node["id"]
+    state["active"] = parent
+    return state
+
+
+def _read_state() -> tuple:
     try:
         with open(config.CHAT_HISTORY_FILE, encoding="utf-8") as file:
-            turns = json.load(file)
+            data = json.load(file)
     except FileNotFoundError:
-        return []
+        return _empty_state(), False
 
-    if not isinstance(turns, list):
-        raise ValueError("聊天历史文件的最外层必须是列表。")
-    return turns
+    if isinstance(data, list):
+        return _migrate(data), True
+    if not isinstance(data, dict) or not isinstance(data.get("nodes"), dict):
+        raise ValueError("聊天历史文件格式不对。")
+    data.setdefault("version", STATE_VERSION)
+    data.setdefault("seq", len(data["nodes"]))
+    data.setdefault("active", None)
+    return data, False
 
 
-def save_history(turns: list) -> None:
-    first = max(0, len(turns) - config.HISTORY_TURNS)
-    with open(config.CHAT_HISTORY_FILE, "w", encoding="utf-8") as file:
-        json.dump(turns[first:], file, ensure_ascii=False, indent=2)
+def _write_state(state: dict) -> None:
+    target = Path(config.CHAT_HISTORY_FILE)
+    with NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            json.dump(state, file, ensure_ascii=False, indent=2)
+            file.close()
+            os.replace(temporary, target)
+        finally:
+            file.close()
+            temporary.unlink(missing_ok=True)
+
+
+def load_state() -> dict:
+    state, migrated = _read_state()
+    if migrated:
+        _write_state(state)
+    return state
+
+
+def path_nodes(state: dict, node_id) -> list:
+    nodes = state["nodes"]
+    path = []
+    seen = set()
+    while node_id and node_id not in seen:
+        node = nodes.get(node_id)
+        if node is None:
+            break
+        seen.add(node_id)
+        path.append(node)
+        node_id = node.get("parent")
+    path.reverse()
+    return path
+
+
+def load_history() -> list:
+    state = load_state()
+    return path_nodes(state, state.get("active"))
+
+
+def _children(state: dict, parent) -> list:
+    items = [node for node in state["nodes"].values() if node.get("parent") == parent]
+    return sorted(items, key=lambda node: node.get("seq", 0))
+
+
+def history_view() -> dict:
+    state = load_state()
+    path = path_nodes(state, state.get("active"))
+    turns = []
+    for node in path:
+        siblings = _children(state, node.get("parent"))
+        sibling_ids = [item["id"] for item in siblings]
+        children = _children(state, node["id"])
+        turns.append({
+            **node,
+            "sibling_index": sibling_ids.index(node["id"]) + 1,
+            "sibling_count": len(sibling_ids),
+            "sibling_ids": sibling_ids,
+            "children_count": len(children),
+            "children_ids": [item["id"] for item in children],
+        })
+    return {
+        "turns": turns,
+        "active": state.get("active"),
+        "can_undo": bool(path and path[-1].get("parent")),
+    }
+
+
+def append_turn(parent, user: str, assistant: str, recall=None) -> dict:
+    state = load_state()
+    if parent is not None and parent not in state["nodes"]:
+        raise ValueError("找不到要续接的消息。")
+    state["seq"] += 1
+    node = {
+        "id": uuid4().hex,
+        "parent": parent,
+        "seq": state["seq"],
+        "user": user,
+        "assistant": assistant,
+        "time": config.NOW,
+        "recall": recall or {},
+    }
+    state["nodes"][node["id"]] = node
+    state["active"] = node["id"]
+    _write_state(state)
+    return node
+
+
+def undo() -> bool:
+    """退到上一条消息；旧分支保留在树里。"""
+    state = load_state()
+    node = state["nodes"].get(state.get("active"))
+    if not node or not node.get("parent"):
+        return False
+    state["active"] = node["parent"]
+    _write_state(state)
+    return True
+
+
+def activate(node_id: str) -> bool:
+    state = load_state()
+    if node_id not in state["nodes"]:
+        return False
+    state["active"] = node_id
+    _write_state(state)
+    return True
+
+
+def get_node(node_id: str):
+    return load_state()["nodes"].get(node_id)
+
+
+def active_node():
+    state = load_state()
+    return state["nodes"].get(state.get("active"))
+
+
+def clear_history() -> None:
+    _write_state(_empty_state())
 
 
 def format_memories(current: tuple, recent: tuple) -> str:
@@ -106,10 +259,9 @@ def main() -> None:
         if model is None:
             model = get_llm()
         note, reply, recall = chat_once(turns, question, model)
-        turns.append({
-            "time": config.NOW, "user": question, "assistant": reply, "recall": recall,
-        })
-        save_history(turns)
+        parent = turns[-1]["id"] if turns else None
+        node = append_turn(parent, question, reply, recall)
+        turns.append(node)
         print(f"  {note}")
         print(f"福贵：{reply}")
 

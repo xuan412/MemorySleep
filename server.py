@@ -339,7 +339,9 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/status":
                 self.send_json(status_data())
             elif parsed.path == "/api/chat/history":
-                self.send_json({"turns": chat.load_history(), "now": config.NOW})
+                view = chat.history_view()
+                view["now"] = config.NOW
+                self.send_json(view)
             elif parsed.path == "/api/short":
                 records = short_memory_store.load_memory()
                 self.send_json({"records": records, "count": len(records)})
@@ -366,11 +368,17 @@ class Handler(BaseHTTPRequestHandler):
             payload = self.read_json()
             if path == "/api/chat":
                 self.chat_stream(payload)
+            elif path == "/api/chat/retry":
+                self.retry_stream(payload)
+            elif path == "/api/chat/undo":
+                self.undo_chat()
+            elif path == "/api/chat/activate":
+                self.activate_chat(payload)
             elif path == "/api/chat/clear":
                 if not _chat_busy.acquire(blocking=False):
                     raise ApiError(409, "回复还没结束，稍等。")
                 try:
-                    chat.save_history([])
+                    chat.clear_history()
                 finally:
                     _chat_busy.release()
                 self.send_json({"ok": True})
@@ -401,18 +409,73 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self.send_json({"detail": f"服务器出错：{exc}"}, 500)
 
+    def _lock_chat(self) -> None:
+        if not _chat_busy.acquire(blocking=False):
+            raise ApiError(409, "上一条回复还没结束，稍等。")
+
+    def history_response(self) -> dict:
+        view = chat.history_view()
+        view["now"] = config.NOW
+        return view
+
+    def undo_chat(self) -> None:
+        self._lock_chat()
+        try:
+            if not chat.undo():
+                raise ApiError(400, "没有可撤回的消息。")
+            self.send_json(self.history_response())
+        finally:
+            _chat_busy.release()
+
+    def activate_chat(self, payload: dict) -> None:
+        node_id = str(payload.get("id", "")).strip()
+        if not node_id:
+            raise ApiError(400, "缺少消息编号。")
+        self._lock_chat()
+        try:
+            if not chat.activate(node_id):
+                raise ApiError(404, "找不到这条消息。")
+            self.send_json(self.history_response())
+        finally:
+            _chat_busy.release()
+
     def chat_stream(self, payload: dict) -> None:
         question = str(payload.get("question", "")).strip()
         if not question:
             raise ApiError(400, "消息不能为空。")
-        if not _chat_busy.acquire(blocking=False):
-            raise ApiError(409, "上一条回复还没结束，稍等。")
-        try:
-            turns = chat.load_history()
-        except Exception:
-            _chat_busy.release()
-            raise
+        parent = payload.get("parent")
+        parent = str(parent).strip() if parent else None
 
+        self._lock_chat()
+        try:
+            state = chat.load_state()
+            if parent is None:
+                parent = state.get("active")
+            elif parent not in state["nodes"]:
+                raise ApiError(400, "找不到要续接的消息。")
+            turns = chat.path_nodes(state, parent)
+            self.stream_reply(turns, question, parent)
+        finally:
+            _chat_busy.release()
+
+    def retry_stream(self, payload: dict) -> None:
+        node_id = str(payload.get("id") or "").strip()
+        self._lock_chat()
+        try:
+            state = chat.load_state()
+            node = state["nodes"].get(node_id) if node_id else state["nodes"].get(state.get("active"))
+            if node is None:
+                raise ApiError(404, "找不到要重试的消息。")
+            question = str(node.get("user", "")).strip()
+            if not question:
+                raise ApiError(400, "这条消息没有可重试的内容。")
+            parent = node.get("parent")
+            turns = chat.path_nodes(state, parent)
+            self.stream_reply(turns, question, parent)
+        finally:
+            _chat_busy.release()
+
+    def stream_reply(self, turns: list, question: str, parent) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
@@ -434,11 +497,8 @@ class Handler(BaseHTTPRequestHandler):
                     pieces.append(text)
                     emit({"type": "delta", "text": text})
             reply = "".join(pieces).strip()
-            turns.append({
-                "time": config.NOW, "user": question, "assistant": reply, "recall": recall,
-            })
-            chat.save_history(turns)
-            emit({"type": "done", "reply": reply, "recall": recall})
+            node = chat.append_turn(parent, question, reply, recall)
+            emit({"type": "done", "reply": reply, "recall": recall, "id": node["id"]})
         except (BrokenPipeError, ConnectionResetError):
             pass  # 浏览器中途关掉页面，正常收场。
         except Exception as exc:

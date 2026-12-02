@@ -8,6 +8,12 @@ from dotenv import load_dotenv
 PROJECT_DIR = Path(__file__).resolve().parent  # 以此文件所在目录为基准，从其他目录启动也能找对文件。
 load_dotenv(PROJECT_DIR / ".env")  # 已设置的环境变量优先，其余从项目的 .env 读取。
 
+# httpx 解析不了 NO_PROXY 里的 [::1] 写法，会抛 Invalid port，去掉方括号。
+_no_proxy = os.getenv("NO_PROXY")
+if _no_proxy and "[" in _no_proxy:
+    os.environ["NO_PROXY"] = _no_proxy.replace("[", "").replace("]", "")
+    os.environ["no_proxy"] = os.environ["NO_PROXY"]
+
 # 模型服务配置。密钥从环境变量或 .env 读取。
 MODEL_NAME = os.getenv("MODEL_NAME")  # 负责编码、规划检索和回答的聊天模型。
 API_KEY = os.getenv("API_KEY")  # 聊天服务的密钥。

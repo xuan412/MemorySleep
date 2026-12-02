@@ -149,6 +149,54 @@
   }
   .recall-note:empty { display: none; }
   .msg.bot .bubble.error { color: var(--accent); }
+
+  /* 消息操作与分支 */
+  .msg-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 5px 2px 0;
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .msg.bot:hover .msg-actions,
+  .msg-actions:focus-within { opacity: 1; }
+  .msg-actions button {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1;
+    padding: 4px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .msg-actions button:hover { color: var(--accent); border-color: var(--accent-2); }
+  .msg-actions button:disabled { opacity: .4; cursor: default; }
+  .branch-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-family: Consolas, "Courier New", monospace;
+  }
+  .branch-nav button { padding: 3px 6px; }
+  .branch-hint {
+    display: none;
+    font-size: 12.5px;
+    color: var(--accent);
+    background: var(--soft);
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin-top: 8px;
+    cursor: pointer;
+  }
+  .branch-hint.show { display: block; }
+  @media (hover: none) { .msg-actions { opacity: 1; } }
   .hint { color: var(--muted); font-size: 13px; }
   .intro {
     align-self: center;
@@ -180,6 +228,7 @@
   .chat-tools {
     display: flex;
     justify-content: flex-end;
+    gap: 8px;
     margin-top: 8px;
   }
   button.primary {
@@ -427,7 +476,9 @@
       <input id="chat-input" placeholder="说点什么……" autocomplete="off">
       <button class="primary" id="chat-send" type="submit">发送</button>
     </form>
+    <div class="branch-hint" id="branch-hint"></div>
     <div class="chat-tools">
+      <button class="ghost" id="chat-undo" type="button" data-can="0" disabled>撤回上一条</button>
       <button class="ghost" id="chat-clear" type="button">清空聊天记录</button>
     </div>
   </section>
@@ -561,107 +612,223 @@
   const chatBox = $('#chat-messages');
   const chatInput = $('#chat-input');
   const chatSend = $('#chat-send');
+  const chatUndo = $('#chat-undo');
+  const branchHint = $('#branch-hint');
   let streamBusy = false;
+  let activeId = null;
 
   function scrollChat() { chatBox.scrollTop = chatBox.scrollHeight; }
 
-  function addBubble(role, text) {
+  function addBubble(role, text, id) {
     const msg = el('div', 'msg ' + role);
+    if (id) msg.dataset.id = id;
     const bubble = el('div', 'bubble', text);
     msg.append(bubble);
     chatBox.append(msg);
     scrollChat();
-    return bubble;
+    return { msg, bubble };
   }
 
-  function addBotBlock() {
+  function addBotBlock(id) {
     const msg = el('div', 'msg bot');
+    if (id) msg.dataset.id = id;
     const note = el('div', 'recall-note');
     const bubble = el('div', 'bubble');
-    msg.append(note, bubble);
+    const actions = el('div', 'msg-actions');
+    msg.append(note, bubble, actions);
     chatBox.append(msg);
     scrollChat();
-    return { note, bubble };
+    return { msg, note, bubble, actions };
+  }
+
+  function addButton(parent, label, handler, disabled) {
+    const button = el('button', null, label);
+    button.type = 'button';
+    button.disabled = Boolean(disabled);
+    button.addEventListener('click', handler);
+    parent.append(button);
+    return button;
+  }
+
+  function setBusy(busy, placeholder) {
+    streamBusy = busy;
+    chatSend.disabled = busy;
+    chatInput.disabled = busy;
+    chatUndo.disabled = busy || chatUndo.dataset.can !== '1';
+    chatInput.placeholder = busy ? '福贵正在琢磨……' : (placeholder || '跟福贵说点什么……');
+    if (!busy) chatInput.focus();
+  }
+
+  function renderTurn(turn) {
+    addBubble('user', turn.user, turn.id);
+    const { bubble, actions } = addBotBlock(turn.id);
+    bubble.textContent = turn.assistant || '';
+
+    addButton(actions, '重试', () => retryTurn(turn));
+    addButton(actions, '从这分支', () => forkTurn(turn));
+
+    if (turn.sibling_count > 1) {
+      const nav = el('span', 'branch-nav');
+      addButton(nav, '‹', () => activateNode(turn.sibling_ids[turn.sibling_index - 2]), turn.sibling_index <= 1);
+      nav.append(el('span', null, `${turn.sibling_index}/${turn.sibling_count}`));
+      addButton(nav, '›', () => activateNode(turn.sibling_ids[turn.sibling_index]), turn.sibling_index >= turn.sibling_count);
+      actions.append(nav);
+    }
+  }
+
+  function addResumeButton(turn) {
+    const actions = chatBox.querySelector(`.msg.bot[data-id="${turn.id}"] .msg-actions`);
+    if (!actions || !turn.children_count) return;
+    const target = turn.children_ids[turn.children_ids.length - 1];
+    addButton(actions, `回到后续分支（${turn.children_count}）`, () => activateNode(target));
   }
 
   async function loadChat() {
     if (streamBusy) return;
     const data = await api('/api/chat/history');
+    activeId = data.active;
     chatBox.innerHTML = '';
+    chatUndo.dataset.can = data.can_undo ? '1' : '0';
+    chatUndo.disabled = !data.can_undo || streamBusy;
     if (!data.turns.length) {
       chatBox.append(el('div', 'intro',
         `福贵蹲在村口。现在是 ${data.now}。\n先到「导入经历」写几段他的旧事，睡一觉，再来找他闲聊。`));
       return;
     }
-    for (const turn of data.turns) {
-      addBubble('user', turn.user);
-      addBubble('bot', turn.assistant);
-    }
+    for (const turn of data.turns) renderTurn(turn);
+    addResumeButton(data.turns[data.turns.length - 1]);
     scrollChat();
   }
 
+  async function activateNode(id) {
+    if (streamBusy || !id) return;
+    try {
+      await post('/api/chat/activate', { id });
+      branchHint.classList.remove('show');
+      await loadChat();
+      refreshStatus();
+    } catch (err) { alert(err.message); }
+  }
+
+  async function streamReply(url, body, { note, bubble }) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      let message = res.statusText;
+      try { const data = await res.json(); if (data.detail) message = data.detail; } catch (err) { /* ignore */ }
+      throw new Error(message);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index;
+      while ((index = buffer.indexOf('\n\n')) >= 0) {
+        const frame = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        for (const line of frame.split('\n')) {
+          if (!line.startsWith('data: ')) continue;
+          const event = JSON.parse(line.slice(6));
+          if (event.type === 'note') note.textContent = event.text;
+          else if (event.type === 'delta') { bubble.textContent += event.text; scrollChat(); }
+          else if (event.type === 'error') throw new Error(event.message);
+        }
+      }
+    }
+  }
+
   async function sendMessage(question) {
-    streamBusy = true;
-    chatSend.disabled = true;
-    chatInput.placeholder = '福贵正在琢磨……';
+    setBusy(true);
     addBubble('user', question);
     const { note, bubble } = addBotBlock();
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      });
-      if (!res.ok) {
-        let message = res.statusText;
-        try { const data = await res.json(); if (data.detail) message = data.detail; } catch (err) { /* ignore */ }
-        throw new Error(message);
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let index;
-        while ((index = buffer.indexOf('\n\n')) >= 0) {
-          const frame = buffer.slice(0, index);
-          buffer = buffer.slice(index + 2);
-          for (const line of frame.split('\n')) {
-            if (!line.startsWith('data: ')) continue;
-            const event = JSON.parse(line.slice(6));
-            if (event.type === 'note') note.textContent = event.text;
-            else if (event.type === 'delta') { bubble.textContent += event.text; scrollChat(); }
-            else if (event.type === 'error') throw new Error(event.message);
-          }
-        }
-      }
+      await streamReply('/api/chat', { question }, { note, bubble });
+      setBusy(false);
+      await loadChat();
     } catch (err) {
       note.textContent = '出错了：' + err.message;
       bubble.classList.add('error');
     } finally {
-      streamBusy = false;
-      chatSend.disabled = false;
-      chatInput.placeholder = '跟福贵说点什么……';
-      chatInput.focus();
+      setBusy(false);
       refreshStatus();
     }
   }
+
+  async function retryTurn(turn) {
+    if (streamBusy) return;
+    setBusy(true);
+    const botMsg = chatBox.querySelector(`.msg.bot[data-id="${turn.id}"]`);
+    if (botMsg) {
+      let cursor = botMsg;
+      while (cursor.nextElementSibling) cursor.nextElementSibling.remove();
+      botMsg.remove();
+    }
+    const { note, bubble } = addBotBlock();
+    try {
+      await streamReply('/api/chat/retry', { id: turn.id }, { note, bubble });
+      setBusy(false);
+      await loadChat();
+    } catch (err) {
+      alert('重试失败：' + err.message);
+      setBusy(false);
+      await loadChat();
+    } finally {
+      setBusy(false);
+      refreshStatus();
+    }
+  }
+
+  async function forkTurn(turn) {
+    if (streamBusy) return;
+    if (turn.id === activeId) {
+      branchHint.textContent = '已经在最新一条上，直接接着问就是新分支。';
+      branchHint.classList.add('show');
+      chatInput.focus();
+      return;
+    }
+    try {
+      await post('/api/chat/activate', { id: turn.id });
+      await loadChat();
+      branchHint.textContent = '已切到这条历史消息，下一条提问会从这里生成新分支。';
+      branchHint.classList.add('show');
+      chatInput.focus();
+      refreshStatus();
+    } catch (err) { alert(err.message); }
+  }
+
+  branchHint.addEventListener('click', () => branchHint.classList.remove('show'));
 
   $('#chat-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const question = chatInput.value.trim();
     if (!question || streamBusy) return;
     chatInput.value = '';
+    branchHint.classList.remove('show');
     sendMessage(question);
+  });
+
+  chatUndo.addEventListener('click', async () => {
+    if (streamBusy) return;
+    try {
+      await post('/api/chat/undo');
+      branchHint.classList.remove('show');
+      await loadChat();
+      refreshStatus();
+    } catch (err) { alert(err.message); }
   });
 
   $('#chat-clear').addEventListener('click', async () => {
     if (streamBusy) return;
-    if (!confirm('清空全部聊天记录？')) return;
+    if (!confirm('清空全部聊天记录和分支？')) return;
     try {
       await post('/api/chat/clear');
+      branchHint.classList.remove('show');
       chatBox.innerHTML = '';
       loadChat();
       refreshStatus();
