@@ -444,6 +444,78 @@
     color: var(--green);
   }
   .job-result.error { color: var(--accent); }
+
+  /* 模型设置 */
+  .settings-card {
+    width: min(680px, 100%);
+    margin: 0 auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 18px 22px 20px;
+  }
+  .settings-card h2 { margin: 0; font-size: 19px; }
+  .settings-note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+  .settings-section { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+  .settings-section h3 { margin: 0 0 10px; font-size: 14.5px; }
+  .settings-grid {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 9px 12px;
+    align-items: center;
+  }
+  .settings-grid label { color: var(--muted); font-size: 13px; }
+  .settings-grid input {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13.5px;
+    padding: 7px 9px;
+  }
+  .settings-grid input:focus {
+    outline: none;
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 2px var(--soft);
+  }
+  .key-row { display: flex; gap: 6px; min-width: 0; }
+  .key-row input { flex: 1; }
+  .key-row button {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    border-radius: 7px;
+    font: inherit;
+    font-size: 12px;
+    padding: 0 9px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .key-row button:hover { color: var(--accent); border-color: var(--accent-2); }
+  .settings-row { display: flex; align-items: center; gap: 10px; margin-top: 9px; flex-wrap: wrap; }
+  .settings-status { font-size: 12.5px; color: var(--muted); min-height: 1.5em; flex: 1; }
+  .settings-status.ok { color: var(--green); }
+  .settings-status.err { color: var(--accent); }
+  .settings-warning {
+    margin-top: 14px;
+    padding: 8px 10px;
+    border: 1px dashed var(--gold);
+    border-radius: 8px;
+    background: var(--gold-bg);
+    color: var(--gold);
+    font-size: 12.5px;
+  }
+  .settings-warning.hidden { display: none; }
+  .settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  @media (max-width: 560px) {
+    .settings-grid { grid-template-columns: 1fr; gap: 4px; }
+    .settings-grid label { margin-top: 4px; }
+  }
   @media (max-width: 640px) {
     header, nav, main { padding-left: 14px; padding-right: 14px; }
     .msg { max-width: 94%; }
@@ -467,6 +539,7 @@
   <button data-tab="long">长期记忆</button>
   <button data-tab="log">睡眠日志</button>
   <button data-tab="ingest">导入经历</button>
+  <button data-tab="settings">设置</button>
 </nav>
 
 <main>
@@ -527,6 +600,68 @@
       <button class="primary" id="ingest-btn" type="button">开始导入</button>
     </div>
   </section>
+
+  <section class="tab-panel" id="tab-settings">
+    <div class="settings-card">
+      <h2>模型设置</h2>
+      <p class="settings-note">API Key 只保存在本机 .env，不会回传浏览器。已保存的接口、模型和 Key 留空都表示不修改。</p>
+
+      <section class="settings-section">
+        <h3>聊天模型</h3>
+        <div class="settings-grid">
+          <label for="chat-base">接口地址</label>
+          <input id="chat-base" type="text" placeholder="https://api.example.com/v1" autocomplete="off">
+          <label for="chat-key">API Key</label>
+          <div class="key-row">
+            <input id="chat-key" type="password" placeholder="留空表示不修改" autocomplete="new-password">
+            <button id="chat-key-toggle" type="button">显示</button>
+          </div>
+          <label for="chat-model">模型名称</label>
+          <input id="chat-model" type="text" placeholder="例如 deepseek-chat" autocomplete="off">
+        </div>
+        <div class="settings-row">
+          <button class="ghost" id="chat-test" type="button">测试聊天</button>
+          <span class="settings-status" id="chat-status"></span>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3>向量模型</h3>
+        <div class="settings-grid">
+          <label for="embed-base">接口地址</label>
+          <input id="embed-base" type="text" placeholder="http://127.0.0.1:8010/v1" autocomplete="off">
+          <label for="embed-key">API Key</label>
+          <div class="key-row">
+            <input id="embed-key" type="password" placeholder="本地服务可填 local" autocomplete="new-password">
+            <button id="embed-key-toggle" type="button">显示</button>
+          </div>
+          <label for="embed-model">模型名称</label>
+          <input id="embed-model" type="text" placeholder="例如 BAAI/bge-small-zh-v1.5" autocomplete="off">
+        </div>
+        <div class="settings-row">
+          <button class="ghost" id="embed-test" type="button">测试向量</button>
+          <span class="settings-status" id="embed-status"></span>
+        </div>
+      </section>
+
+      <div class="settings-warning hidden" id="settings-warning">
+        修改向量接口或模型后，旧长期记忆的向量可能不兼容。保存后请到「长期记忆」页清空长期库并重新导入。
+      </div>
+
+      <section class="settings-section">
+        <h3>桌面快捷方式</h3>
+        <p class="settings-note">在桌面生成一个启动本页的快捷方式，以后双击即可打开。</p>
+        <div class="settings-row">
+          <button class="ghost" id="shortcut-btn" type="button">创建桌面快捷方式</button>
+          <span class="settings-status" id="shortcut-status"></span>
+        </div>
+      </section>
+
+      <div class="settings-actions">
+        <button class="primary" id="settings-save" type="button">保存并应用</button>
+      </div>
+    </div>
+  </section>
 </main>
 
 <aside id="job-panel" class="job-panel hidden">
@@ -536,6 +671,7 @@
   <div class="job-log" id="job-log"></div>
   <div class="job-result" id="job-result"></div>
 </aside>
+
 
 <script>
 (() => {
@@ -567,6 +703,14 @@
     body: JSON.stringify(body ?? {}),
   });
 
+  function errorText(error) {
+    const message = String((error && error.message) || '');
+    if (message === 'Failed to fetch' || /NetworkError|fetch/i.test(message)) {
+      return '无法连接本地服务，请确认是通过 start-webui.cmd 启动，且服务窗口还开着。';
+    }
+    return message || '请求失败';
+  }
+
   const decisionStyle = {
     save: ['存入', 'green'],
     merge: ['合并', 'blue'],
@@ -587,9 +731,196 @@
     } catch (err) { /* 服务未启动时静默 */ }
   }
 
+  // ---------- 模型设置 ----------
+
+  const settingsWarning = $('#settings-warning');
+  const settingsFields = {
+    chat: {
+      base: $('#chat-base'), key: $('#chat-key'), model: $('#chat-model'),
+      status: $('#chat-status'), test: $('#chat-test'), toggle: $('#chat-key-toggle'),
+    },
+    embedding: {
+      base: $('#embed-base'), key: $('#embed-key'), model: $('#embed-model'),
+      status: $('#embed-status'), test: $('#embed-test'), toggle: $('#embed-key-toggle'),
+    },
+  };
+  let settingsData = null;
+  let settingsBusy = false;
+
+  const normalizeBase = (value) => String(value || '').trim().replace(/\/+$/, '');
+
+  function setSettingsStatus(kind, text, state) {
+    const status = settingsFields[kind].status;
+    status.textContent = text || '';
+    status.classList.remove('ok', 'err');
+    if (state) status.classList.add(state);
+  }
+
+  function updateEmbeddingWarning() {
+    if (!settingsData) return;
+    const saved = settingsData.embedding;
+    const savedBase = normalizeBase(saved.base_url);
+    const savedModel = saved.model || '';
+    const base = normalizeBase(settingsFields.embedding.base.value) || savedBase;
+    const model = settingsFields.embedding.model.value.trim() || savedModel;
+    const changed = base !== savedBase || model !== savedModel;
+    settingsWarning.classList.toggle('hidden', !(changed && settingsData.vector_count > 0));
+  }
+
+  function fillSettings(data) {
+    settingsData = data;
+    for (const kind of ['chat', 'embedding']) {
+      const saved = data[kind];
+      const field = settingsFields[kind];
+      field.base.value = saved.base_url || '';
+      field.model.value = saved.model || '';
+      field.base.placeholder = saved.base_url
+        ? `留空沿用：${saved.base_url}`
+        : (kind === 'chat' ? 'https://api.example.com/v1' : 'http://127.0.0.1:8010/v1');
+      field.model.placeholder = saved.model
+        ? `留空沿用：${saved.model}`
+        : (kind === 'chat' ? '例如 deepseek-chat' : '例如 BAAI/bge-small-zh-v1.5');
+      field.key.value = '';
+      field.key.type = 'password';
+      field.toggle.textContent = '显示';
+      field.key.placeholder = saved.api_key_set
+        ? `已保存：${saved.api_key_hint}（留空不修改）`
+        : (kind === 'embedding' ? '本地服务可填 local' : '未配置');
+      setSettingsStatus(kind, saved.configured ? '已配置' : '尚未配置', saved.configured ? 'ok' : 'err');
+    }
+    updateEmbeddingWarning();
+  }
+
+  async function loadSettings() {
+    const data = await api('/api/settings');
+    fillSettings(data);
+    return data;
+  }
+
+  function settingsPayload(kind) {
+    const field = settingsFields[kind];
+    return {
+      base_url: field.base.value.trim(),
+      api_key: field.key.value.trim(),
+      model: field.model.value.trim(),
+    };
+  }
+
+  function gatherSettings() {
+    return {
+      chat: settingsPayload('chat'),
+      embedding: settingsPayload('embedding'),
+    };
+  }
+
+  async function testSettings(kind) {
+    if (settingsBusy) return;
+    settingsBusy = true;
+    const field = settingsFields[kind];
+    field.test.disabled = true;
+    setSettingsStatus(kind, '测试中……');
+    try {
+      const result = await post('/api/settings/test', { kind, ...settingsPayload(kind) });
+      setSettingsStatus(kind, result.message || (result.ok ? '可用' : '测试失败'), result.ok ? 'ok' : 'err');
+    } catch (err) {
+      setSettingsStatus(kind, '测试失败：' + errorText(err), 'err');
+    } finally {
+      settingsBusy = false;
+      field.test.disabled = false;
+    }
+  }
+
+  async function saveSettings() {
+    if (settingsBusy) return;
+    const data = gatherSettings();
+    const savedChat = settingsData ? settingsData.chat : {};
+    const savedEmbedding = settingsData ? settingsData.embedding : {};
+
+    function missingField(section, saved, label) {
+      if (!section.base_url && !saved.base_url) return `${label}接口地址`;
+      if (!section.model && !saved.model) return `${label}模型名称`;
+      if (!section.api_key && !saved.api_key_set) return `${label} API Key`;
+      return '';
+    }
+
+    const missing =
+      missingField(data.chat, savedChat, '聊天') ||
+      missingField(data.embedding, savedEmbedding, '向量');
+    if (missing) {
+      alert(`请填写${missing}。`);
+      return;
+    }
+
+    const savedBase = normalizeBase(savedEmbedding.base_url);
+    const savedModel = savedEmbedding.model || '';
+    const nextBase = normalizeBase(data.embedding.base_url) || savedBase;
+    const nextModel = data.embedding.model || savedModel;
+    const embeddingChanged = nextBase !== savedBase || nextModel !== savedModel;
+    if (embeddingChanged && settingsData && settingsData.vector_count > 0) {
+      if (!confirm('向量接口或模型已改变，旧长期记忆可能不兼容。\n保存后请清空长期库并重新导入。继续保存？')) return;
+    }
+
+    settingsBusy = true;
+    $('#settings-save').disabled = true;
+    try {
+      const updated = await post('/api/settings', data);
+      fillSettings(updated);
+      refreshStatus();
+      alert('配置已保存并应用。');
+    } catch (err) {
+      alert('保存失败：' + errorText(err));
+    } finally {
+      settingsBusy = false;
+      $('#settings-save').disabled = false;
+    }
+  }
+
+  for (const kind of ['chat', 'embedding']) {
+    const field = settingsFields[kind];
+    field.toggle.addEventListener('click', () => {
+      const hidden = field.key.type === 'password';
+      field.key.type = hidden ? 'text' : 'password';
+      field.toggle.textContent = hidden ? '隐藏' : '显示';
+    });
+    field.test.addEventListener('click', () => testSettings(kind));
+  }
+  $('#settings-save').addEventListener('click', saveSettings);
+  for (const id of ['chat-base', 'chat-model', 'embed-base', 'embed-model']) {
+    $('#' + id).addEventListener('input', updateEmbeddingWarning);
+  }
+
+  const shortcutBtn = $('#shortcut-btn');
+  const shortcutStatus = $('#shortcut-status');
+
+  async function createShortcut() {
+    shortcutBtn.disabled = true;
+    shortcutStatus.textContent = '创建中……';
+    shortcutStatus.classList.remove('ok', 'err');
+    try {
+      const result = await post('/api/shortcut', {});
+      shortcutStatus.textContent = result.message || '桌面快捷方式已创建。';
+      shortcutStatus.classList.add('ok');
+    } catch (err) {
+      shortcutStatus.textContent = '创建失败：' + errorText(err);
+      shortcutStatus.classList.add('err');
+    } finally {
+      shortcutBtn.disabled = false;
+    }
+  }
+
+  shortcutBtn.addEventListener('click', createShortcut);
+
   // ---------- 标签页 ----------
 
-  const loaders = { chat: loadChat, short: loadShort, long: () => loadLong($('#long-search').value), log: loadLog };
+  const loaders = {
+    chat: loadChat,
+    short: loadShort,
+    long: () => loadLong($('#long-search').value),
+    log: loadLog,
+    settings: () => loadSettings().catch((err) => {
+      setSettingsStatus('chat', '读取设置失败：' + errorText(err), 'err');
+    }),
+  };
 
   function switchTab(name) {
     document.querySelectorAll('nav button').forEach((btn) => {
@@ -698,7 +1029,7 @@
       await post('/api/chat/activate', { id });
       await loadChat();
       refreshStatus();
-    } catch (err) { alert(err.message); }
+    } catch (err) { alert(errorText(err)); }
   }
 
   async function streamReply(url, body, { note, bubble }) {
@@ -745,7 +1076,7 @@
       setBusy(false);
       await loadChat();
     } catch (err) {
-      note.textContent = '出错了：' + err.message;
+      note.textContent = '出错了：' + errorText(err);
       bubble.classList.add('error');
     } finally {
       setBusy(false);
@@ -769,7 +1100,7 @@
       setBusy(false);
       await loadChat();
     } catch (err) {
-      alert('重试失败：' + err.message);
+      alert('重试失败：' + errorText(err));
       setBusy(false);
       await loadChat();
     } finally {
@@ -810,7 +1141,7 @@
       chatBox.innerHTML = '';
       loadChat();
       refreshStatus();
-    } catch (err) { alert(err.message); }
+    } catch (err) { alert(errorText(err)); }
   });
 
   // ---------- 短期记忆 ----------
@@ -862,7 +1193,7 @@
     try {
       await post('/api/sleep');
       startJobPolling();
-    } catch (err) { alert(err.message); }
+    } catch (err) { alert(errorText(err)); }
   });
 
   // ---------- 长期记忆 ----------
@@ -907,7 +1238,7 @@
       for (const record of data.records) list.append(longCard(record));
     } catch (err) {
       list.innerHTML = '';
-      list.append(el('div', 'empty-hint', '加载失败：' + err.message));
+      list.append(el('div', 'empty-hint', '加载失败：' + errorText(err)));
     }
   }
 
@@ -926,7 +1257,7 @@
       alert(`已删除 ${result.deleted} 条长期记忆。`);
       loadLong('');
       refreshStatus();
-    } catch (err) { alert(err.message); }
+    } catch (err) { alert(errorText(err)); }
   });
 
   // ---------- 睡眠日志 ----------
@@ -983,7 +1314,7 @@
       await post('/api/ingest', { text });
       startJobPolling();
     } catch (err) {
-      alert(err.message);
+      alert(errorText(err));
     } finally {
       ingestBtn.disabled = false;
     }
@@ -1052,6 +1383,14 @@
 
   refreshStatus();
   switchTab('chat');
+  loadSettings().then((data) => {
+    if (!data.chat.configured || !data.embedding.configured) {
+      switchTab('settings');
+      $('#chat-base').focus();
+    }
+  }).catch(() => {
+    switchTab('settings');
+  });
   api('/api/job').then((job) => { if (job.running) startJobPolling(); }).catch(() => {});
 })();
 </script>

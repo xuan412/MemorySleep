@@ -14,7 +14,7 @@ MemorySleep-2 让你在终端和一个有记忆的角色聊天。默认角色是
 .\install-dependencies.cmd
 ```
 
-项目目录里的 `.env` 要配置两组模型。聊天模型负责打分、决定查什么和回答，需要支持 OpenAI 兼容的工具调用。向量模型负责比较两段内容有多相似。已有 `.env` 的话，检查这六项是否填好即可。
+项目要配置两组模型。聊天模型负责打分、决定查什么和回答，需要支持 OpenAI 兼容的工具调用。向量模型负责比较两段内容有多相似。双击 `start-webui.cmd` 后，第一次会自动切到「设置」页；以后点顶栏「设置」即可修改。配置会保存到项目目录的 `.env`。
 
 ```dotenv
 API_KEY=聊天模型密钥
@@ -25,6 +25,10 @@ EMBEDDING_API_KEY=向量模型密钥
 EMBEDDING_MODEL=向量模型名称
 EMBEDDING_BASE_URL=向量模型接口地址
 ```
+
+设置窗口里，已保存的接口、模型和 Key 留空都表示沿用原值；只有第一次没有原值时才必须填写。
+
+设置页底部还可以直接「创建桌面快捷方式」，以后双击桌面图标即可启动；`create-desktop-shortcut.cmd` 仍保留作备用。
 
 ### 1. 写一段经历
 
@@ -74,6 +78,6 @@ python chat.py
 | 调整什么值得记 | `config.py` 中的 `SCORING_RULES`、`SCORE_WEIGHTS` 和 `SAVE_SCORE` |
 | 减少相似经历误合并 | 调高 `config.py` 中的 `SIMILARITY_THRESHOLD` |
 | 改睡眠频率或聊天回忆窗口 | `config.py` 中的 `SLEEP_EVERY` 和 `RECENT_RECALL_TURNS` |
-| 换模型、接口地址或密钥 | `.env` |
+| 换模型、接口地址或密钥 | 网页顶栏「设置」，或 `.env` |
 
 短期记忆在 `short_term_memory.json`，长期记忆在 `chroma_db/`，聊天记录在 `chat_history.json`。

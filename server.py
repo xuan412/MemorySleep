@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import subprocess
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +14,7 @@ from langchain_core.prompts import ChatPromptTemplate
 import chat
 import config
 import consolidate
+import settings
 import short_memory_store
 import tools
 import vector_store
@@ -190,6 +193,7 @@ def run_sleep() -> dict:
 # ---------- 聊天 ----------
 
 _chat_busy = threading.Lock()
+_settings_busy = threading.Lock()
 
 
 def build_answer_messages(turns: list, question: str, memories: str) -> list:
@@ -240,6 +244,66 @@ def status_data() -> dict:
         "model": config.MODEL_NAME,
         "save_score": config.SAVE_SCORE,
     }
+
+
+def settings_data() -> dict:
+    data = settings.public()
+    try:
+        data["vector_count"] = vector_store.memory_count()
+    except Exception:
+        data["vector_count"] = 0
+    return data
+
+
+def create_shortcut(desktop_dir=None) -> dict:
+    if os.name != "nt":
+        raise ApiError(400, "创建桌面快捷方式只支持 Windows。")
+    target = Path(__file__).resolve().parent / "start-webui.cmd"
+    if not target.is_file():
+        raise ApiError(400, "找不到 start-webui.cmd，无法创建快捷方式。")
+
+    script = r"""
+$ErrorActionPreference = 'Stop'
+$OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ws = New-Object -ComObject WScript.Shell
+$desktop = if ($env:MEMORYSLEEP_SHORTCUT_DESKTOP) { $env:MEMORYSLEEP_SHORTCUT_DESKTOP } else { [Environment]::GetFolderPath('Desktop') }
+$path = Join-Path $desktop 'MemorySleep-2 WebUI.lnk'
+$lnk = $ws.CreateShortcut($path)
+$lnk.TargetPath = $env:MEMORYSLEEP_TARGET
+$lnk.WorkingDirectory = $env:MEMORYSLEEP_WORKDIR
+$lnk.Description = 'MemorySleep-2 Web UI'
+$lnk.Save()
+Write-Output $path
+"""
+    env = os.environ.copy()
+    env["MEMORYSLEEP_TARGET"] = str(target)
+    env["MEMORYSLEEP_WORKDIR"] = str(target.parent)
+    if desktop_dir is None:
+        env.pop("MEMORYSLEEP_SHORTCUT_DESKTOP", None)
+    else:
+        env["MEMORYSLEEP_SHORTCUT_DESKTOP"] = str(desktop_dir)
+
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+        )
+    except FileNotFoundError:
+        raise ApiError(500, "找不到 PowerShell，无法创建桌面快捷方式。")
+    except subprocess.TimeoutExpired:
+        raise ApiError(500, "创建桌面快捷方式超时。")
+
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        raise ApiError(500, f"创建桌面快捷方式失败：{detail or 'PowerShell 返回错误'}")
+
+    path = completed.stdout.lstrip("\ufeff").strip()
+    return {"ok": True, "message": "桌面快捷方式已创建。", "path": path}
 
 
 def long_record(memory: dict) -> dict:
@@ -338,6 +402,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
             elif parsed.path == "/api/status":
                 self.send_json(status_data())
+            elif parsed.path == "/api/settings":
+                self.send_json(settings_data())
             elif parsed.path == "/api/chat/history":
                 view = chat.history_view()
                 view["now"] = config.NOW
@@ -366,7 +432,36 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         try:
             payload = self.read_json()
-            if path == "/api/chat":
+            if path == "/api/settings":
+                if not _settings_busy.acquire(blocking=False):
+                    raise ApiError(409, "设置操作还没结束，稍等。")
+                try:
+                    with _job_lock:
+                        if _job["running"]:
+                            raise ApiError(409, "有任务在跑，等它结束再改设置。")
+                    try:
+                        settings.save(payload)
+                    except ValueError as exc:
+                        raise ApiError(400, str(exc))
+                    self.send_json(settings_data())
+                finally:
+                    _settings_busy.release()
+            elif path == "/api/settings/test":
+                if not _settings_busy.acquire(blocking=False):
+                    raise ApiError(409, "设置操作还没结束，稍等。")
+                try:
+                    try:
+                        result = settings.test(payload)
+                    except ValueError as exc:
+                        raise ApiError(400, str(exc))
+                    except Exception as exc:
+                        result = {"ok": False, "message": f"测试失败：{exc}"}
+                    self.send_json(result)
+                finally:
+                    _settings_busy.release()
+            elif path == "/api/shortcut":
+                self.send_json(create_shortcut())
+            elif path == "/api/chat":
                 self.chat_stream(payload)
             elif path == "/api/chat/retry":
                 self.retry_stream(payload)

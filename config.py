@@ -6,7 +6,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 PROJECT_DIR = Path(__file__).resolve().parent  # 以此文件所在目录为基准，从其他目录启动也能找对文件。
-load_dotenv(PROJECT_DIR / ".env")  # 已设置的环境变量优先，其余从项目的 .env 读取。
+ENV_FILE = PROJECT_DIR / ".env"
+load_dotenv(ENV_FILE)  # 已设置的环境变量优先，其余从项目的 .env 读取。
 
 # httpx 解析不了 NO_PROXY 里的 [::1] 写法，会抛 Invalid port，去掉方括号。
 _no_proxy = os.getenv("NO_PROXY")
@@ -15,15 +16,29 @@ if _no_proxy and "[" in _no_proxy:
     os.environ["no_proxy"] = os.environ["NO_PROXY"]
 
 # 模型服务配置。密钥从环境变量或 .env 读取。
-MODEL_NAME = os.getenv("MODEL_NAME")  # 负责编码、规划检索和回答的聊天模型。
-API_KEY = os.getenv("API_KEY")  # 聊天服务的密钥。
-BASE_URL = os.getenv("BASE_URL")  # 聊天服务的 OpenAI 兼容接口地址。
 MODEL_TEMPERATURE = 0.2  # 调低可以减少回答和打分的随机性。
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL")  # 更换向量模型后，旧库需要用新模型重新生成向量。
-EMBEDDING_API_KEY = os.getenv("EMBEDDING_API_KEY")  # 向量服务的密钥。
-EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL")  # 向量服务的 OpenAI 兼容接口地址。
 STRUCTURED_OUTPUT_METHOD = "function_calling"  # 通过工具调用返回可校验的结构化字段。
 STRUCTURED_TOOL_CHOICE = None  # 由提示词请求调用工具，兼容不支持强制工具选择的模型。
+
+
+def _apply_model_env() -> None:
+    global MODEL_NAME, API_KEY, BASE_URL
+    global EMBEDDING_MODEL, EMBEDDING_API_KEY, EMBEDDING_BASE_URL
+    MODEL_NAME = os.getenv("MODEL_NAME")  # 负责编码、规划检索和回答的聊天模型。
+    API_KEY = os.getenv("API_KEY")  # 聊天服务的密钥。
+    BASE_URL = os.getenv("BASE_URL")  # 聊天服务的 OpenAI 兼容接口地址。
+    EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL")  # 更换向量模型后，旧库需要用新模型重新生成向量。
+    EMBEDDING_API_KEY = os.getenv("EMBEDDING_API_KEY")  # 向量服务的密钥。
+    EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL")  # 向量服务的 OpenAI 兼容接口地址。
+
+
+_apply_model_env()
+
+
+def reload() -> None:
+    """网页设置保存后重新读取 .env，让新配置立即生效。"""
+    load_dotenv(ENV_FILE, override=True)
+    _apply_model_env()
 
 # 项目数据位置
 DEFAULT_INPUT = PROJECT_DIR / "information.txt"  # 默认导入的经历文本。
