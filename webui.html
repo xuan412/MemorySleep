@@ -478,7 +478,6 @@
     </form>
     <div class="branch-hint" id="branch-hint"></div>
     <div class="chat-tools">
-      <button class="ghost" id="chat-undo" type="button" data-can="0" disabled>撤回上一条</button>
       <button class="ghost" id="chat-clear" type="button">清空聊天记录</button>
     </div>
   </section>
@@ -612,12 +611,16 @@
   const chatBox = $('#chat-messages');
   const chatInput = $('#chat-input');
   const chatSend = $('#chat-send');
-  const chatUndo = $('#chat-undo');
   const branchHint = $('#branch-hint');
   let streamBusy = false;
-  let activeId = null;
+  let pendingParent;
 
   function scrollChat() { chatBox.scrollTop = chatBox.scrollHeight; }
+
+  function clearBranchEdit() {
+    pendingParent = undefined;
+    branchHint.classList.remove('show');
+  }
 
   function addBubble(role, text, id) {
     const msg = el('div', 'msg ' + role);
@@ -654,7 +657,6 @@
     streamBusy = busy;
     chatSend.disabled = busy;
     chatInput.disabled = busy;
-    chatUndo.disabled = busy || chatUndo.dataset.can !== '1';
     chatInput.placeholder = busy ? '福贵正在琢磨……' : (placeholder || '跟福贵说点什么……');
     if (!busy) chatInput.focus();
   }
@@ -665,7 +667,7 @@
     bubble.textContent = turn.assistant || '';
 
     addButton(actions, '重试', () => retryTurn(turn));
-    addButton(actions, '从这分支', () => forkTurn(turn));
+    addButton(actions, '修改并创建分支', () => branchFromTurn(turn));
 
     if (turn.sibling_count > 1) {
       const nav = el('span', 'branch-nav');
@@ -676,35 +678,24 @@
     }
   }
 
-  function addResumeButton(turn) {
-    const actions = chatBox.querySelector(`.msg.bot[data-id="${turn.id}"] .msg-actions`);
-    if (!actions || !turn.children_count) return;
-    const target = turn.children_ids[turn.children_ids.length - 1];
-    addButton(actions, `回到后续分支（${turn.children_count}）`, () => activateNode(target));
-  }
-
   async function loadChat() {
     if (streamBusy) return;
     const data = await api('/api/chat/history');
-    activeId = data.active;
     chatBox.innerHTML = '';
-    chatUndo.dataset.can = data.can_undo ? '1' : '0';
-    chatUndo.disabled = !data.can_undo || streamBusy;
     if (!data.turns.length) {
       chatBox.append(el('div', 'intro',
         `福贵蹲在村口。现在是 ${data.now}。\n先到「导入经历」写几段他的旧事，睡一觉，再来找他闲聊。`));
       return;
     }
     for (const turn of data.turns) renderTurn(turn);
-    addResumeButton(data.turns[data.turns.length - 1]);
     scrollChat();
   }
 
   async function activateNode(id) {
     if (streamBusy || !id) return;
+    clearBranchEdit();
     try {
       await post('/api/chat/activate', { id });
-      branchHint.classList.remove('show');
       await loadChat();
       refreshStatus();
     } catch (err) { alert(err.message); }
@@ -743,12 +734,14 @@
     }
   }
 
-  async function sendMessage(question) {
+  async function sendMessage(question, parent) {
     setBusy(true);
     addBubble('user', question);
     const { note, bubble } = addBotBlock();
+    const body = { question };
+    if (parent !== undefined) body.parent = parent;
     try {
-      await streamReply('/api/chat', { question }, { note, bubble });
+      await streamReply('/api/chat', body, { note, bubble });
       setBusy(false);
       await loadChat();
     } catch (err) {
@@ -762,6 +755,7 @@
 
   async function retryTurn(turn) {
     if (streamBusy) return;
+    clearBranchEdit();
     setBusy(true);
     const botMsg = chatBox.querySelector(`.msg.bot[data-id="${turn.id}"]`);
     if (botMsg) {
@@ -784,43 +778,27 @@
     }
   }
 
-  async function forkTurn(turn) {
+  function branchFromTurn(turn) {
     if (streamBusy) return;
-    if (turn.id === activeId) {
-      branchHint.textContent = '已经在最新一条上，直接接着问就是新分支。';
-      branchHint.classList.add('show');
-      chatInput.focus();
-      return;
-    }
-    try {
-      await post('/api/chat/activate', { id: turn.id });
-      await loadChat();
-      branchHint.textContent = '已切到这条历史消息，下一条提问会从这里生成新分支。';
-      branchHint.classList.add('show');
-      chatInput.focus();
-      refreshStatus();
-    } catch (err) { alert(err.message); }
+    pendingParent = turn.parent ?? null;
+    chatInput.value = turn.user || '';
+    branchHint.textContent = '修改后发送，会从这条消息的位置创建新分支；点这里取消。';
+    branchHint.classList.add('show');
+    chatInput.focus();
+    chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
   }
 
-  branchHint.addEventListener('click', () => branchHint.classList.remove('show'));
+  branchHint.addEventListener('click', clearBranchEdit);
 
   $('#chat-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const question = chatInput.value.trim();
     if (!question || streamBusy) return;
+    const parent = pendingParent;
+    pendingParent = undefined;
     chatInput.value = '';
     branchHint.classList.remove('show');
-    sendMessage(question);
-  });
-
-  chatUndo.addEventListener('click', async () => {
-    if (streamBusy) return;
-    try {
-      await post('/api/chat/undo');
-      branchHint.classList.remove('show');
-      await loadChat();
-      refreshStatus();
-    } catch (err) { alert(err.message); }
+    sendMessage(question, parent);
   });
 
   $('#chat-clear').addEventListener('click', async () => {

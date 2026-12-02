@@ -1,4 +1,4 @@
-"""在终端与福贵聊天。聊天记录按节点树保存，支持撤回、重试和分支。"""
+"""在终端与福贵聊天。聊天记录按节点树保存，支持重试和分支。"""
 
 import json
 import os
@@ -74,6 +74,8 @@ def _write_state(state: dict) -> None:
 
 def load_state() -> dict:
     state, migrated = _read_state()
+    if _normalize_active(state):
+        migrated = True
     if migrated:
         _write_state(state)
     return state
@@ -104,6 +106,34 @@ def _children(state: dict, parent) -> list:
     return sorted(items, key=lambda node: node.get("seq", 0))
 
 
+def _branch_tip(state: dict, node_id: str) -> str:
+    """沿分支一直走到最后一个节点，切换分支时显示后续全部内容。"""
+    current = node_id
+    seen = set()
+    while current and current not in seen:
+        seen.add(current)
+        children = _children(state, current)
+        if not children:
+            break
+        current = children[-1]["id"]
+    return current
+
+
+def _normalize_active(state: dict) -> bool:
+    """旧状态可能停在中间节点或根节点，读入时落到当前分支末端。"""
+    nodes = state["nodes"]
+    active = state.get("active")
+    if active in nodes:
+        active = _branch_tip(state, active)
+    else:
+        roots = _children(state, None)
+        active = _branch_tip(state, roots[-1]["id"]) if roots else None
+    if state.get("active") == active:
+        return False
+    state["active"] = active
+    return True
+
+
 def history_view() -> dict:
     state = load_state()
     path = path_nodes(state, state.get("active"))
@@ -111,19 +141,15 @@ def history_view() -> dict:
     for node in path:
         siblings = _children(state, node.get("parent"))
         sibling_ids = [item["id"] for item in siblings]
-        children = _children(state, node["id"])
         turns.append({
             **node,
             "sibling_index": sibling_ids.index(node["id"]) + 1,
             "sibling_count": len(sibling_ids),
             "sibling_ids": sibling_ids,
-            "children_count": len(children),
-            "children_ids": [item["id"] for item in children],
         })
     return {
         "turns": turns,
         "active": state.get("active"),
-        "can_undo": bool(path and path[-1].get("parent")),
     }
 
 
@@ -147,22 +173,11 @@ def append_turn(parent, user: str, assistant: str, recall=None) -> dict:
     return node
 
 
-def undo() -> bool:
-    """退到上一条消息；旧分支保留在树里。"""
-    state = load_state()
-    node = state["nodes"].get(state.get("active"))
-    if not node or not node.get("parent"):
-        return False
-    state["active"] = node["parent"]
-    _write_state(state)
-    return True
-
-
 def activate(node_id: str) -> bool:
     state = load_state()
     if node_id not in state["nodes"]:
         return False
-    state["active"] = node_id
+    state["active"] = _branch_tip(state, node_id)
     _write_state(state)
     return True
 

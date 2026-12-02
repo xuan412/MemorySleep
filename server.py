@@ -370,8 +370,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.chat_stream(payload)
             elif path == "/api/chat/retry":
                 self.retry_stream(payload)
-            elif path == "/api/chat/undo":
-                self.undo_chat()
             elif path == "/api/chat/activate":
                 self.activate_chat(payload)
             elif path == "/api/chat/clear":
@@ -418,15 +416,6 @@ class Handler(BaseHTTPRequestHandler):
         view["now"] = config.NOW
         return view
 
-    def undo_chat(self) -> None:
-        self._lock_chat()
-        try:
-            if not chat.undo():
-                raise ApiError(400, "没有可撤回的消息。")
-            self.send_json(self.history_response())
-        finally:
-            _chat_busy.release()
-
     def activate_chat(self, payload: dict) -> None:
         node_id = str(payload.get("id", "")).strip()
         if not node_id:
@@ -443,16 +432,17 @@ class Handler(BaseHTTPRequestHandler):
         question = str(payload.get("question", "")).strip()
         if not question:
             raise ApiError(400, "消息不能为空。")
-        parent = payload.get("parent")
-        parent = str(parent).strip() if parent else None
 
         self._lock_chat()
         try:
             state = chat.load_state()
-            if parent is None:
+            if "parent" in payload:
+                parent = payload.get("parent")
+                parent = str(parent).strip() if parent else None
+                if parent is not None and parent not in state["nodes"]:
+                    raise ApiError(400, "找不到要续接的消息。")
+            else:
                 parent = state.get("active")
-            elif parent not in state["nodes"]:
-                raise ApiError(400, "找不到要续接的消息。")
             turns = chat.path_nodes(state, parent)
             self.stream_reply(turns, question, parent)
         finally:
