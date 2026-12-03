@@ -8,21 +8,27 @@ import chromadb
 from filelock import FileLock
 
 import config
+import memory_systems
 from embeddings import embed
 
 
-@lru_cache(maxsize=1)
-def get_collection():
-    client = chromadb.PersistentClient(path=str(config.VECTOR_DB_DIR))
+@lru_cache(maxsize=8)
+def _collection(db_dir):
+    client = chromadb.PersistentClient(path=str(db_dir))
     return client.get_or_create_collection(
         name=config.VECTOR_COLLECTION,
         metadata={"hnsw:space": config.VECTOR_DISTANCE},
     )
 
 
+def get_collection(system_id=None):
+    return _collection(memory_systems.data_path(config.VECTOR_DB_DIR, system_id))
+
+
 def write_lock():
     """同一时间只运行一次睡眠整理或清库。"""
-    return FileLock(f"{config.VECTOR_DB_DIR}.lock")
+    db_dir = memory_systems.data_path(config.VECTOR_DB_DIR)
+    return FileLock(f"{db_dir}.lock")
 
 
 def memory_count() -> int:

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class MemoryRecord(BaseModel):
@@ -32,3 +32,10 @@ class MemoryRecord(BaseModel):
         default="event",
         description="来源：event = 自己经历的事，chat = 跟人聊过的话",
     )
+
+    @field_validator("summary")
+    @classmethod
+    def require_summary(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("记忆摘要不能为空")
+        return value.strip()

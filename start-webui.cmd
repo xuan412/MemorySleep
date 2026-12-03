@@ -5,19 +5,24 @@ set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
 set "VENV_PY=%CD%\.venv-memorysleep\Scripts\python.exe"
 
-if not exist "%VENV_PY%" (
-    echo Python environment not found. Running installer...
+if exist "%VENV_PY%" (
+    "%VENV_PY%" -c "import sys" >nul 2>&1
+    if not errorlevel 1 goto environment_ready
+)
+(
+    echo Python environment is missing or cannot run on this computer. Running installer...
     call "%CD%\install-dependencies.cmd" --no-pause
     if errorlevel 1 goto failed
 )
 
+:environment_ready
 if not exist "%CD%\.env" (
     if not exist "%CD%\.env.example" (
         echo Missing .env and .env.example.
         goto failed
     )
     copy /y "%CD%\.env.example" "%CD%\.env" >NUL
-    echo Created .env. The web page will open the model settings on first run.
+    echo Created .env. Use the model setup button on the web page.
 )
 
 echo Starting MemorySleep-2 Web UI...

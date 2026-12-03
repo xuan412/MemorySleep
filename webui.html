@@ -1,607 +1,160 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
-<title>GUI</title>
-<style>
-  :root {
-    --bg: #f3ecdd;
-    --panel: #fffdf8;
-    --ink: #2c261a;
-    --muted: #8d7f66;
-    --line: #e3d7c0;
-    --accent: #a3432b;
-    --accent-2: #c0603f;
-    --soft: #f6e8de;
-    --green: #3f6f46;
-    --green-bg: #e6efe4;
-    --blue: #3e6485;
-    --blue-bg: #e4edf4;
-    --gold: #8a6a25;
-    --gold-bg: #f3ecd8;
-    --gray-bg: #ece7dd;
-    --shadow: 0 2px 10px rgba(76, 58, 28, .08);
-  }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font: 15px/1.6 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-    display: flex;
-    flex-direction: column;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 22px 6px;
-    max-width: 1000px;
-    width: 100%;
-    margin: 0 auto;
-  }
-  .brand {
-    font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: 1px;
-  }
-  .brand small {
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--muted);
-    margin-left: 10px;
-    letter-spacing: 2px;
-  }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 3px 12px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-  .chip b { color: var(--ink); font-weight: 600; }
-  nav {
-    display: flex;
-    gap: 4px;
-    padding: 6px 22px 0;
-    max-width: 1000px;
-    width: 100%;
-    margin: 0 auto;
-    border-bottom: 1px solid var(--line);
-  }
-  nav button {
-    appearance: none;
-    background: none;
-    border: none;
-    border-bottom: 2px solid transparent;
-    color: var(--muted);
-    font: inherit;
-    font-size: 14.5px;
-    padding: 8px 14px 10px;
-    cursor: pointer;
-  }
-  nav button:hover { color: var(--ink); }
-  nav button.active {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
-    font-weight: 600;
-  }
-  main {
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    max-width: 1000px;
-    margin: 0 auto;
-    padding: 16px 22px 22px;
-  }
-  .tab-panel { display: none; }
-  .tab-panel.active { display: block; height: 100%; overflow-y: auto; }
-  #tab-chat.active { display: flex; flex-direction: column; overflow: hidden; }
-
-  /* 聊天 */
-  #chat-messages {
-    flex: 1;
-    overflow-y: auto;
-    padding: 4px 2px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .msg { display: flex; flex-direction: column; max-width: 82%; }
-  .msg.user { align-self: flex-end; align-items: flex-end; }
-  .msg.bot { align-self: flex-start; align-items: flex-start; }
-  .bubble {
-    padding: 9px 14px;
-    border-radius: 12px;
-    white-space: pre-wrap;
-    word-break: break-word;
-    min-height: 20px;
-  }
-  .msg.user .bubble {
-    background: var(--accent);
-    color: #fff8f2;
-    border-bottom-right-radius: 3px;
-  }
-  .msg.bot .bubble {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-bottom-left-radius: 3px;
-    font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
-    font-size: 15.5px;
-    box-shadow: var(--shadow);
-  }
-  .msg.bot .bubble:empty::after {
-    content: "……";
-    color: var(--muted);
-  }
-  .recall-note {
-    font-size: 12px;
-    color: var(--muted);
-    margin: 0 4px 4px;
-    font-family: Consolas, "Courier New", monospace;
-  }
-  .recall-note:empty { display: none; }
-  .msg.bot .bubble.error { color: var(--accent); }
-
-  /* 消息操作与分支 */
-  .msg-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 5px 2px 0;
-    opacity: 0;
-    transition: opacity .15s;
-  }
-  .msg.bot:hover .msg-actions,
-  .msg-actions:focus-within { opacity: 1; }
-  .msg-actions button {
-    appearance: none;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    color: var(--muted);
-    font: inherit;
-    font-size: 11.5px;
-    line-height: 1;
-    padding: 4px 9px;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  .msg-actions button:hover { color: var(--accent); border-color: var(--accent-2); }
-  .msg-actions button:disabled { opacity: .4; cursor: default; }
-  .branch-nav {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    font-size: 11.5px;
-    color: var(--muted);
-    font-family: Consolas, "Courier New", monospace;
-  }
-  .branch-nav button { padding: 3px 6px; }
-  .branch-hint {
-    display: none;
-    font-size: 12.5px;
-    color: var(--accent);
-    background: var(--soft);
-    border: 1px dashed var(--line);
-    border-radius: 8px;
-    padding: 6px 10px;
-    margin-top: 8px;
-    cursor: pointer;
-  }
-  .branch-hint.show { display: block; }
-  @media (hover: none) { .msg-actions { opacity: 1; } }
-  .hint { color: var(--muted); font-size: 13px; }
-  .intro {
-    align-self: center;
-    color: var(--muted);
-    font-size: 13.5px;
-    text-align: center;
-    padding: 26px 10px;
-    line-height: 1.9;
-    white-space: pre-wrap;
-  }
-  .chat-bar {
-    display: flex;
-    gap: 10px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
-    align-items: center;
-  }
-  .chat-bar input {
-    flex: 1;
-    font: inherit;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel);
-    color: var(--ink);
-    outline: none;
-  }
-  .chat-bar input:focus { border-color: var(--accent-2); }
-  .chat-tools {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  button.primary {
-    appearance: none;
-    border: none;
-    background: var(--accent);
-    color: #fff8f2;
-    font: inherit;
-    font-weight: 600;
-    padding: 10px 22px;
-    border-radius: 10px;
-    cursor: pointer;
-  }
-  button.primary:hover { background: var(--accent-2); }
-  button.primary:disabled { opacity: .55; cursor: not-allowed; }
-  button.ghost {
-    appearance: none;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    color: var(--muted);
-    font: inherit;
-    font-size: 13px;
-    padding: 6px 14px;
-    border-radius: 8px;
-    cursor: pointer;
-  }
-  button.ghost:hover { color: var(--accent); border-color: var(--accent-2); }
-
-  /* 通用卡片 */
-  .toolbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-  }
-  .toolbar .grow { flex: 1; }
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 13px 16px;
-    margin-bottom: 10px;
-    box-shadow: var(--shadow);
-  }
-  .card-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 6px;
-  }
-  .time {
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-  .tag {
-    font-size: 11.5px;
-    padding: 1px 9px;
-    border-radius: 999px;
-    background: var(--gray-bg);
-    color: var(--muted);
-  }
-  .tag.gold { background: var(--gold-bg); color: var(--gold); }
-  .tag.green { background: var(--green-bg); color: var(--green); }
-  .tag.blue { background: var(--blue-bg); color: var(--blue); }
-  .summary { line-height: 1.7; }
-  .scores { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-  .score {
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 12px;
-    background: var(--soft);
-    color: var(--accent);
-    padding: 1px 9px;
-    border-radius: 6px;
-  }
-  details { margin-top: 10px; }
-  details summary {
-    cursor: pointer;
-    font-size: 13px;
-    color: var(--accent);
-    user-select: none;
-  }
-  .raw, .occ-raw {
-    margin-top: 8px;
-    padding: 10px 12px;
-    background: var(--bg);
-    border-left: 3px solid var(--line);
-    border-radius: 6px;
-    font-size: 13.5px;
-    color: #574c38;
-    white-space: pre-wrap;
-  }
-  .occ { margin-top: 10px; }
-  .occ .time { margin-right: 8px; }
-  .empty-hint {
-    color: var(--muted);
-    text-align: center;
-    padding: 40px 10px;
-    font-size: 14px;
-  }
-  .search-bar { display: flex; gap: 10px; }
-  .search-bar input {
-    flex: 1;
-    font: inherit;
-    padding: 9px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel);
-    color: var(--ink);
-    outline: none;
-  }
-  .search-bar input:focus { border-color: var(--accent-2); }
-
-  /* 导入 */
-  .format-help {
-    background: var(--panel);
-    border: 1px dashed var(--line);
-    border-radius: 10px;
-    padding: 12px 16px;
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 1.8;
-    margin-bottom: 12px;
-  }
-  .format-help code {
-    font-family: Consolas, "Courier New", monospace;
-    background: var(--soft);
-    color: var(--accent);
-    padding: 1px 6px;
-    border-radius: 5px;
-  }
-  #ingest-text {
-    width: 100%;
-    min-height: 260px;
-    font: 13.5px/1.7 Consolas, "Courier New", "Microsoft YaHei", monospace;
-    padding: 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel);
-    color: var(--ink);
-    resize: vertical;
-    outline: none;
-  }
-  #ingest-text:focus { border-color: var(--accent-2); }
-
-  /* 任务面板 */
-  .job-panel {
-    position: fixed;
-    right: 20px;
-    bottom: 20px;
-    width: 380px;
-    max-width: calc(100vw - 40px);
-    max-height: 60vh;
-    display: flex;
-    flex-direction: column;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    box-shadow: 0 10px 30px rgba(76, 58, 28, .22);
-    padding: 12px 14px;
-    z-index: 50;
-  }
-  .job-panel.hidden { display: none; }
-  .job-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-weight: 600;
-  }
-  .job-head button {
-    appearance: none;
-    border: none;
-    background: none;
-    font-size: 18px;
-    color: var(--muted);
-    cursor: pointer;
-    line-height: 1;
-  }
-  .job-head button:hover { color: var(--accent); }
-  .job-stage { font-size: 13px; color: var(--muted); margin: 6px 0; }
-  .progress {
-    height: 6px;
-    background: var(--soft);
-    border-radius: 999px;
-    overflow: hidden;
-    margin-bottom: 8px;
-  }
-  .progress i {
-    display: block;
-    height: 100%;
-    width: 0%;
-    background: var(--accent);
-    border-radius: 999px;
-    transition: width .3s;
-  }
-  .job-log {
-    font: 12px/1.65 Consolas, "Courier New", monospace;
-    color: #574c38;
-    background: var(--bg);
-    border-radius: 8px;
-    padding: 8px 10px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    word-break: break-all;
-    flex: 1;
-    min-height: 40px;
-  }
-  .job-result {
-    font-size: 13px;
-    margin-top: 8px;
-    color: var(--green);
-  }
-  .job-result.error { color: var(--accent); }
-
-  /* 模型设置 */
-  .settings-card {
-    width: min(680px, 100%);
-    margin: 0 auto;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: var(--shadow);
-    padding: 18px 22px 20px;
-  }
-  .settings-card h2 { margin: 0; font-size: 19px; }
-  .settings-note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
-  .settings-section { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
-  .settings-section h3 { margin: 0 0 10px; font-size: 14.5px; }
-  .settings-grid {
-    display: grid;
-    grid-template-columns: 96px minmax(0, 1fr);
-    gap: 9px 12px;
-    align-items: center;
-  }
-  .settings-grid label { color: var(--muted); font-size: 13px; }
-  .settings-grid input {
-    width: 100%;
-    min-width: 0;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: #fff;
-    color: var(--ink);
-    font: inherit;
-    font-size: 13.5px;
-    padding: 7px 9px;
-  }
-  .settings-grid input:focus {
-    outline: none;
-    border-color: var(--accent-2);
-    box-shadow: 0 0 0 2px var(--soft);
-  }
-  .key-row { display: flex; gap: 6px; min-width: 0; }
-  .key-row input { flex: 1; }
-  .key-row button {
-    appearance: none;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    color: var(--muted);
-    border-radius: 7px;
-    font: inherit;
-    font-size: 12px;
-    padding: 0 9px;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .key-row button:hover { color: var(--accent); border-color: var(--accent-2); }
-  .settings-row { display: flex; align-items: center; gap: 10px; margin-top: 9px; flex-wrap: wrap; }
-  .settings-status { font-size: 12.5px; color: var(--muted); min-height: 1.5em; flex: 1; }
-  .settings-status.ok { color: var(--green); }
-  .settings-status.err { color: var(--accent); }
-  .settings-warning {
-    margin-top: 14px;
-    padding: 8px 10px;
-    border: 1px dashed var(--gold);
-    border-radius: 8px;
-    background: var(--gold-bg);
-    color: var(--gold);
-    font-size: 12.5px;
-  }
-  .settings-warning.hidden { display: none; }
-  .settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-  @media (max-width: 560px) {
-    .settings-grid { grid-template-columns: 1fr; gap: 4px; }
-    .settings-grid label { margin-top: 4px; }
-  }
-  @media (max-width: 640px) {
-    header, nav, main { padding-left: 14px; padding-right: 14px; }
-    .msg { max-width: 94%; }
-  }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>MemorySleep · 记忆工作台</title>
+  <link rel="stylesheet" href="/webui.css">
 </head>
 <body>
-
-<header>
-  <div class="brand"><small>记忆小屋</small></div>
-  <div class="chips">
-    <span class="chip">短期 <b id="chip-short">-</b></span>
-    <span class="chip">长期 <b id="chip-long">-</b></span>
-    <span class="chip">现在 <b id="chip-now">-</b></span>
-  </div>
-</header>
-
-<nav>
-  <button data-tab="chat" class="active">聊天</button>
-  <button data-tab="short">短期记忆</button>
-  <button data-tab="long">长期记忆</button>
-  <button data-tab="log">睡眠日志</button>
-  <button data-tab="ingest">导入经历</button>
-  <button data-tab="settings">设置</button>
-</nav>
-
-<main>
-  <section class="tab-panel active" id="tab-chat">
-    <div id="chat-messages"></div>
-    <form class="chat-bar" id="chat-form">
-      <input id="chat-input" placeholder="说点什么……" autocomplete="off">
-      <button class="primary" id="chat-send" type="submit">发送</button>
-    </form>
-    <div class="branch-hint" id="branch-hint"></div>
-    <div class="chat-tools">
-      <button class="ghost" id="chat-clear" type="button">清空聊天记录</button>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div><div><strong>MemorySleep</strong><small>记忆工作台</small></div></div>
+    <div class="library-card">
+      <label for="library-select">当前记忆库</label>
+      <select id="library-select" disabled></select>
+      <button class="ghost" id="library-new" type="button" disabled>＋ 新建记忆库</button>
     </div>
-  </section>
+    <nav aria-label="主导航">
+      <button data-tab="chat" class="active" aria-current="page"><span aria-hidden="true">☏</span> 对话</button>
+      <button data-tab="novel"><span aria-hidden="true">✦</span> 小说导入</button>
+      <button data-tab="ingest"><span aria-hidden="true">▤</span> 导入文本</button>
+      <button data-tab="short"><span aria-hidden="true">♧</span> 短期记忆</button>
+      <button data-tab="long"><span aria-hidden="true">▣</span> 长期记忆</button>
+      <button data-tab="log"><span aria-hidden="true">☾</span> 整理记录</button>
+      <button data-tab="settings"><span aria-hidden="true">⚙</span> 设置</button>
+    </nav>
+    <div class="sidebar-foot">参考时间 <b id="chip-now">—</b></div>
+  </aside>
 
-  <section class="tab-panel" id="tab-short">
-    <div class="toolbar">
-      <button class="primary" id="sleep-btn" type="button">睡觉整理</button>
-      <button class="ghost" id="short-refresh" type="button">刷新</button>
-      <span class="grow"></span>
-      <span class="hint" id="short-hint">巩固分达到门槛的经历会存入长期记忆</span>
-    </div>
-    <div id="short-list"></div>
-  </section>
-
-  <section class="tab-panel" id="tab-long">
-    <div class="toolbar">
-      <form class="search-bar grow" id="long-search-form">
-        <input id="long-search" placeholder="按语义搜索长期记忆，例如：龙二 赌桌">
-        <button class="primary" type="submit">搜索</button>
-        <button class="ghost" type="button" id="long-search-clear">清除</button>
+  <main class="workspace">
+    <header class="workspace-header">
+      <div><p class="location" id="library-location">记忆小屋</p><h1 id="page-title">对话</h1></div>
+      <button class="ghost hidden" id="setup-link" type="button" data-open="settings">配置模型 →</button>
+    </header>
+    <section id="library-onboarding" class="paper library-onboarding hidden" aria-labelledby="first-library-title">
+      <div class="onboarding-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2 id="first-library-title">创建第一个记忆库</h2>
+      <p>每个记忆库独立保存对话、短期记忆和长期记忆。</p>
+      <form id="first-library-form">
+        <label for="first-library-name">记忆库名称</label>
+        <div class="library-form-row">
+          <input id="first-library-name" maxlength="60" required placeholder="例如 阅读笔记" autocomplete="off">
+          <button class="primary" type="submit">创建记忆库</button>
+        </div>
+        <p class="feedback" id="first-library-feedback" role="status"></p>
       </form>
-      <button class="ghost" id="long-clear" type="button">清空长期库</button>
-    </div>
-    <div class="toolbar"><span class="hint" id="long-hint"></span></div>
-    <div id="long-list"></div>
-  </section>
+    </section>
+    <div class="work-grid">
+      <div class="pages">
+        <section class="tab-panel active paper" id="tab-chat" aria-label="对话">
+          <div class="panel-heading">
+            <div class="chat-avatar" aria-hidden="true"></div>
+            <div><h2 id="chat-character">对话</h2><p id="chat-library">此处显示当前记忆库的对话</p></div>
+            <button class="quiet" id="chat-clear" type="button">清空聊天</button>
+          </div>
+          <div id="chat-messages" role="log" aria-label="聊天记录"></div>
+          <div class="chat-composer">
+            <button class="branch-hint" id="branch-hint" type="button"></button>
+            <form class="chat-bar" id="chat-form">
+              <button class="attach" type="button" data-open="novel" aria-label="导入小说 TXT">＋</button>
+              <input id="chat-input" aria-label="聊天消息" placeholder="输入消息…" autocomplete="off">
+              <button class="primary" id="chat-send" type="submit">发送 <span aria-hidden="true">↑</span></button>
+            </form>
+          </div>
+        </section>
 
-  <section class="tab-panel" id="tab-log">
-    <div class="toolbar">
-      <button class="ghost" id="log-refresh" type="button">刷新</button>
-      <span class="hint">睡眠时每条经历的最终去向</span>
-    </div>
-    <div id="log-list"></div>
-  </section>
+        <section class="tab-panel paper" id="tab-novel">
+          <div class="novel-heading">
+            <div><h2>文件和截止点</h2>
+              <p>上传小说 TXT，指定人物和截止点。生成的经历和角色提示词将写入「<strong id="novel-destination"></strong>」。</p></div>
+            <span class="novel-orbit" aria-hidden="true"><i></i><b>☾</b><i></i></span>
+          </div>
+          <form id="novel-form">
+            <div id="novel-drop" class="drop-zone novel-drop">
+              <span class="novel-file-icon" aria-hidden="true">▤</span>
+              <div><strong id="novel-filename">拖放小说 TXT</strong><small id="novel-filesize">支持 UTF-8 和 GB18030，12 MB 以内</small></div>
+              <button class="ghost" id="novel-file-btn" type="button">选择文件</button>
+              <input type="file" id="novel-file" accept=".txt,text/plain" hidden>
+            </div>
+            <div class="novel-fields">
+              <label>人物姓名<input id="novel-character" required maxlength="40" placeholder="输入人物姓名"></label>
+              <label>截止时间或情节<input id="novel-cutoff" required maxlength="160" placeholder="日期、章节或情节，例如 第148章"></label>
+            </div>
+            <p class="hint">日期包含当天。也可填章节编号或具体情节。每累计 10 条短期记忆，系统会自动整理。</p>
+            <div class="novel-controls">
+              <span class="feedback" id="novel-feedback" role="status"></span>
+              <button class="primary dream-button" id="novel-start" type="submit">开始处理 <span aria-hidden="true">→</span></button>
+            </div>
+          </form>
+          <section id="novel-choices" class="novel-result hidden" aria-labelledby="novel-choice-heading">
+            <h3 id="novel-choice-heading">请选择故事截止在这一处</h3>
+            <div id="novel-choice-list"></div>
+          </section>
+          <section id="novel-ready" class="novel-result hidden">
+            <h3 id="novel-ready-title">角色记忆库准备好了</h3>
+            <button class="ghost" id="novel-open" type="button">打开角色聊天 →</button>
+          </section>
+          <section id="novel-output" class="novel-result hidden" aria-labelledby="novel-output-title">
+            <h3 id="novel-output-title">角色档案</h3>
+            <p id="novel-output-summary" class="hint"></p>
+            <div class="toolbar">
+              <button class="ghost" id="novel-download" type="button">下载 information.txt</button>
+              <button class="ghost" id="novel-download-prompts" type="button">下载角色提示词</button>
+            </div>
+            <details><summary>预览角色提示词</summary><pre id="novel-prompts-preview"></pre></details>
+            <details><summary>预览经历文本</summary><pre id="novel-entries-preview"></pre></details>
+          </section>
+        </section>
 
-  <section class="tab-panel" id="tab-ingest">
-    <div class="format-help">
-      每段经历以故事时间开头，例如 <code>【1946-03-08 19:00】我看见龙二拨了骰盅。</code><br>
-      多段之间用 <code>###</code> 单独一行分隔。导入只生成短期记忆，不会自动睡眠；导入完成后到「短期记忆」页点「睡觉整理」。
-    </div>
-    <textarea id="ingest-text" placeholder="把经历粘贴到这里，或选择 information.txt……"></textarea>
-    <div class="toolbar" style="margin-top:12px;">
-      <button class="ghost" id="ingest-file-btn" type="button">选择 txt 文件</button>
-      <input type="file" id="ingest-file" accept=".txt,text/plain" hidden>
-      <span class="grow"></span>
-      <button class="ghost" id="ingest-reset" type="button">清空文本</button>
-      <button class="primary" id="ingest-btn" type="button">开始导入</button>
-    </div>
-  </section>
+        <section class="tab-panel paper" id="tab-ingest">
+          <div class="section-heading"><h2>导入文本</h2><p>上传 TXT 或粘贴已格式化的文本，逐段写入短期记忆。</p></div>
+          <div id="file-drop" class="drop-zone">
+            <span aria-hidden="true">▤</span>
+            <div><strong id="ingest-filename">拖入 TXT 文件</strong><small>你可以在下方预览和修改内容</small></div>
+            <button class="ghost" id="ingest-file-btn" type="button">选择文件</button>
+            <input type="file" id="ingest-file" accept=".txt,text/plain" hidden>
+          </div>
+          <textarea id="ingest-text" aria-label="待导入的经历" placeholder="【1946-03-08 19:00】我看见龙二拨了骰盅。"></textarea>
+          <p class="hint">每段以 <code>【YYYY-MM-DD HH:MM】</code> 开头，多段之间用单独一行 <code>###</code> 分隔。</p>
+          <p id="ingest-feedback" class="feedback" role="status"></p>
+          <div class="toolbar">
+            <span class="grow"></span>
+            <button class="ghost" id="ingest-reset" type="button">清空文本</button>
+            <button class="primary" id="ingest-btn" type="button">导入 →</button>
+          </div>
+        </section>
 
-  <section class="tab-panel" id="tab-settings">
+        <section class="tab-panel paper" id="tab-short">
+          <div class="section-heading"><h2>短期记忆</h2><p id="short-hint">达到巩固分门槛的经历会进入长期记忆。</p></div>
+          <div class="toolbar">
+            <button class="primary" id="sleep-btn" type="button">立即整理</button>
+            <button class="ghost" id="short-refresh" type="button">刷新</button>
+          </div>
+          <div id="short-list"></div>
+        </section>
+
+        <section class="tab-panel paper" id="tab-long">
+          <div class="section-heading"><h2>长期记忆</h2><p>展开记忆卡片，查看历次出现和原文。</p></div>
+          <div class="toolbar">
+            <form class="search-bar grow" id="long-search-form">
+              <input id="long-search" aria-label="语义搜索长期记忆" placeholder="搜索经历，例如：龙二 赌桌">
+              <button class="primary" type="submit">搜索</button>
+              <button class="ghost" id="long-search-clear" type="button">清除</button>
+            </form>
+            <button class="quiet" id="long-clear" type="button">清空长期库</button>
+          </div>
+          <p class="hint" id="long-hint"></p>
+          <div id="long-list"></div>
+        </section>
+
+        <section class="tab-panel paper" id="tab-log">
+          <div class="section-heading"><h2>整理记录</h2><p>查看每条短期记忆是存入、合并，还是遗忘。</p></div>
+          <div class="toolbar"><button class="ghost" id="log-refresh" type="button">刷新</button></div>
+          <div id="log-list"></div>
+        </section>
+  <section class="tab-panel paper" id="tab-settings">
     <div class="settings-card">
       <h2>模型设置</h2>
       <p class="settings-note">API Key 只保存在本机 .env，不会回传浏览器。已保存的接口、模型和 Key 留空都表示不修改。</p>
@@ -662,20 +215,55 @@
       </div>
     </div>
   </section>
-</main>
+      </div>
 
-<aside id="job-panel" class="job-panel hidden">
-  <div class="job-head"><span id="job-title">任务</span><button id="job-close" type="button" aria-label="关闭">×</button></div>
-  <div class="job-stage" id="job-stage"></div>
-  <div class="progress"><i id="job-bar"></i></div>
-  <div class="job-log" id="job-log"></div>
-  <div class="job-result" id="job-result"></div>
-</aside>
-
-
+      <aside class="room" aria-label="记忆处理进度">
+        <section id="cat-scene" class="scene" data-pose="idle" aria-labelledby="scene-title">
+          <div class="scene-top"><span><i></i> 任务监控</span><span aria-hidden="true">✦</span></div>
+          <div class="cat-stage" aria-hidden="true"><div class="cat-picture"></div><span class="cat-prop">✦</span></div>
+          <div class="scene-caption"><h2 id="scene-title" aria-live="polite">暂无运行中的任务</h2><p id="scene-detail">可拖放小说 TXT 到此处开始导入。</p></div>
+        </section>
+        <section class="paper process" aria-labelledby="process-title">
+          <h2 id="process-title">处理阶段</h2>
+          <ol id="journey" class="journey">
+            <li data-step="read"><span aria-hidden="true">▤</span><div><strong>解析文本</strong><small>提取并校验结构</small></div></li>
+            <li data-step="remember"><span aria-hidden="true">✦</span><div><strong>写入短期记忆</strong><small id="chip-short">—</small></div></li>
+            <li data-step="sleep"><span aria-hidden="true">☾</span><div><strong>自动整理</strong><small>每累计 10 条触发</small></div></li>
+            <li data-step="archive"><span aria-hidden="true">▣</span><div><strong>长期记忆</strong><small id="chip-long">—</small></div></li>
+          </ol>
+          <section id="job-panel" class="job-panel hidden">
+            <div class="job-head"><strong id="job-title"></strong><span id="job-count"></span></div>
+            <p id="job-stage"></p>
+            <progress id="job-progress" aria-label="任务进度" max="1"></progress>
+            <p id="job-result" role="status"></p>
+            <button class="ghost hidden" id="novel-resume" type="button">继续处理这本小说</button>
+            <details><summary>查看处理明细</summary><pre id="job-log"></pre></details>
+          </section>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+<dialog id="library-dialog" aria-labelledby="library-dialog-title">
+  <form id="library-dialog-form">
+    <h2 id="library-dialog-title">新建记忆库</h2>
+    <label for="library-dialog-name">名称</label>
+    <input id="library-dialog-name" required maxlength="60" autocomplete="off" autofocus>
+    <p class="feedback" id="library-dialog-feedback" role="status"></p>
+    <div class="toolbar">
+      <button class="ghost" id="library-dialog-cancel" type="button">取消</button>
+      <button class="primary" type="submit">创建</button>
+    </div>
+  </form>
+</dialog>
 <script>
 (() => {
   const $ = (sel) => document.querySelector(sel);
+  const librarySelect = $('#library-select');
+  const libraryNew = $('#library-new');
+  let activeLibrary = '';
+  let activeLibraryName = '';
+  let activeCharacter = '';
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -685,7 +273,9 @@
   }
 
   async function api(path, options) {
-    const res = await fetch(path, options);
+    const headers = new Headers(options?.headers);
+    if (activeLibrary) headers.set('X-Memory-Library', activeLibrary);
+    const res = await fetch(path, { ...options, headers });
     if (!res.ok) {
       let message = res.statusText || '请求失败';
       try {
@@ -701,6 +291,64 @@
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),
+  });
+
+  async function loadLibraries() {
+    const state = await api('/api/libraries');
+    activeLibrary = state.active_id;
+    const options = state.libraries.map(({ id, name }) => new Option(name, id));
+    if (!activeLibrary) options.unshift(new Option('未选择记忆库', ''));
+    librarySelect.replaceChildren(...options);
+    librarySelect.value = activeLibrary || '';
+    activeLibraryName = librarySelect.selectedOptions[0]?.textContent || '记忆库';
+    $('#library-location').textContent = activeLibrary ? activeLibraryName : '工作台';
+    $('#chat-library').textContent = activeLibraryName;
+    $('#novel-destination').textContent = activeLibraryName;
+    librarySelect.disabled = state.libraries.length === 0;
+    libraryNew.disabled = false;
+  }
+
+  async function changeLibrary(path, payload, feedback = null) {
+    librarySelect.disabled = true;
+    libraryNew.disabled = true;
+    try {
+      await post(path, payload);
+      window.location.reload();
+    } catch (err) {
+      if (feedback) feedback.textContent = errorText(err);
+      else alert(errorText(err));
+      librarySelect.value = activeLibrary || '';
+      librarySelect.disabled = librarySelect.options.length === 1 && !activeLibrary;
+      libraryNew.disabled = false;
+    }
+  }
+
+  librarySelect.addEventListener('change', () => {
+    const id = librarySelect.value;
+    librarySelect.value = activeLibrary || '';
+    if (id) changeLibrary('/api/libraries/activate', { id });
+  });
+  const libraryDialog = $('#library-dialog');
+  libraryNew.addEventListener('click', () => {
+    if (activeLibrary) libraryDialog.showModal();
+    else switchTab('chat');
+  });
+  $('#library-dialog-cancel').addEventListener('click', () => libraryDialog.close());
+  [
+    ['#first-library-form', '#first-library-name', '#first-library-feedback'],
+    ['#library-dialog-form', '#library-dialog-name', '#library-dialog-feedback'],
+  ].forEach(([form, name, feedback]) => {
+    $(form).addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const submit = $(form).querySelector('[type="submit"]');
+      submit.disabled = true;
+      $(feedback).textContent = '';
+      try {
+        await changeLibrary('/api/libraries', { name: $(name).value.trim() }, $(feedback));
+      } finally {
+        submit.disabled = false;
+      }
+    });
   });
 
   function errorText(error) {
@@ -723,12 +371,19 @@
   async function refreshStatus() {
     try {
       const data = await api('/api/status');
-      $('#chip-short').textContent = data.short_count + ' 条';
-      $('#chip-long').textContent = data.long_count + ' 条';
+      $('#chip-short').textContent = data.short_count + ' 条短期记忆';
+      $('#chip-long').textContent = data.long_count + ' 条长期记忆';
       $('#chip-now').textContent = data.now;
+      showCharacter(data.character);
       $('#short-hint').textContent =
-        `短期 ${data.short_count} 条 · 长期 ${data.long_count} 条 · 巩固分达到 ${data.save_score} 才存入长期记忆`;
+        `短期 ${data.short_count} 条 · 长期 ${data.long_count} 条 · 满 10 条自动归档，手动整理按 ${data.save_score} 分筛选`;
     } catch (err) { /* 服务未启动时静默 */ }
+  }
+
+  function showCharacter(name) {
+    activeCharacter = name || '';
+    $('#chat-character').textContent = activeCharacter || '对话';
+    if (!streamBusy) $('#chat-input').placeholder = '输入消息…';
   }
 
   // ---------- 模型设置 ----------
@@ -769,6 +424,7 @@
 
   function fillSettings(data) {
     settingsData = data;
+    $('#setup-link').classList.toggle('hidden', data.chat.configured && data.embedding.configured);
     for (const kind of ['chat', 'embedding']) {
       const saved = data[kind];
       const field = settingsFields[kind];
@@ -914,6 +570,7 @@
 
   const loaders = {
     chat: loadChat,
+    novel: loadNovelOutput,
     short: loadShort,
     long: () => loadLong($('#long-search').value),
     log: loadLog,
@@ -923,18 +580,39 @@
   };
 
   function switchTab(name) {
+    const needsLibrary = !activeLibrary && name !== 'settings';
+    $('#library-onboarding').classList.toggle('hidden', !needsLibrary);
+    $('.work-grid').classList.toggle('hidden', needsLibrary);
+    $('.work-grid').classList.toggle('without-library', !activeLibrary);
     document.querySelectorAll('nav button').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === name);
+      const selected = btn.dataset.tab === name;
+      btn.classList.toggle('active', selected);
+      if (selected) {
+        btn.setAttribute('aria-current', 'page');
+        $('#page-title').textContent = btn.lastChild.textContent.trim();
+      } else {
+        btn.removeAttribute('aria-current');
+      }
     });
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === 'tab-' + name);
     });
+    if (needsLibrary) {
+      $('#page-title').textContent = '记忆库';
+      return;
+    }
     const loader = loaders[name];
     if (loader) Promise.resolve(loader()).catch(() => {});
   }
 
   document.querySelectorAll('nav button').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  document.querySelectorAll('[data-open]').forEach((button) => {
+    button.addEventListener('click', () => {
+      switchTab(button.dataset.open);
+      if (button.closest('.room')) $('#page-title').scrollIntoView({ block: 'start' });
+    });
   });
 
   // ---------- 聊天 ----------
@@ -946,6 +624,14 @@
   let streamBusy = false;
   let pendingParent;
 
+  function recallText(recall) {
+    if (!recall) return '';
+    const short = recall.short_ids?.length || 0;
+    const long = recall.long_ids?.length || 0;
+    if (!short && !long) return '本轮无新增召回';
+    return `本轮召回 · 短期 ${short} 条 · 长期 ${long} 条`;
+  }
+
   function scrollChat() { chatBox.scrollTop = chatBox.scrollHeight; }
 
   function clearBranchEdit() {
@@ -954,6 +640,7 @@
   }
 
   function addBubble(role, text, id) {
+    chatBox.querySelector('.intro')?.remove();
     const msg = el('div', 'msg ' + role);
     if (id) msg.dataset.id = id;
     const bubble = el('div', 'bubble', text);
@@ -988,14 +675,16 @@
     streamBusy = busy;
     chatSend.disabled = busy;
     chatInput.disabled = busy;
-    chatInput.placeholder = busy ? '福贵正在琢磨……' : (placeholder || '跟福贵说点什么……');
-    if (!busy) chatInput.focus();
+    chatInput.placeholder = busy ? '正在生成回复…' : (placeholder || '输入消息…');
+    if (!busy && $('#tab-chat').classList.contains('active')) chatInput.focus();
+    renderScene();
   }
 
   function renderTurn(turn) {
     addBubble('user', turn.user, turn.id);
-    const { bubble, actions } = addBotBlock(turn.id);
+    const { bubble, actions, note } = addBotBlock(turn.id);
     bubble.textContent = turn.assistant || '';
+    note.textContent = recallText(turn.recall);
 
     addButton(actions, '重试', () => retryTurn(turn));
     addButton(actions, '修改并创建分支', () => branchFromTurn(turn));
@@ -1012,10 +701,19 @@
   async function loadChat() {
     if (streamBusy) return;
     const data = await api('/api/chat/history');
+    showCharacter(data.character);
     chatBox.innerHTML = '';
     if (!data.turns.length) {
-      chatBox.append(el('div', 'intro',
-        `福贵蹲在村口。现在是 ${data.now}。\n先到「导入经历」写几段他的旧事，睡一觉，再来找他闲聊。`));
+      const intro = el('div', 'intro');
+      const avatar = el('div', 'chat-avatar');
+      avatar.setAttribute('aria-hidden', 'true');
+      intro.append(
+        avatar,
+        el('h3', null, data.character ? '与' + data.character + '对话' : '开始对话'),
+        el('p', null, data.character ? '从一句问候，或一件共同记得的事开始。' : '发送消息，或向记忆库导入文本。'),
+      );
+      addButton(intro, '导入小说 →', () => switchTab('novel')).className = 'ghost';
+      chatBox.append(intro);
       return;
     }
     for (const turn of data.turns) renderTurn(turn);
@@ -1035,7 +733,7 @@
   async function streamReply(url, body, { note, bubble }) {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Memory-Library': activeLibrary },
       body: JSON.stringify(body),
     });
     if (!res.ok) {
@@ -1046,6 +744,7 @@
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let completed = false;
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -1059,10 +758,16 @@
           const event = JSON.parse(line.slice(6));
           if (event.type === 'note') note.textContent = event.text;
           else if (event.type === 'delta') { bubble.textContent += event.text; scrollChat(); }
+          else if (event.type === 'done') {
+            completed = true;
+            bubble.textContent = event.reply;
+            note.textContent = recallText(event.recall);
+          }
           else if (event.type === 'error') throw new Error(event.message);
         }
       }
     }
+    if (!completed) throw new Error('回复连接中断，请重试。');
   }
 
   async function sendMessage(question, parent) {
@@ -1077,6 +782,7 @@
       await loadChat();
     } catch (err) {
       note.textContent = '出错了：' + errorText(err);
+      note.classList.add('error');
       bubble.classList.add('error');
     } finally {
       setBusy(false);
@@ -1134,10 +840,10 @@
 
   $('#chat-clear').addEventListener('click', async () => {
     if (streamBusy) return;
-    if (!confirm('清空全部聊天记录和分支？')) return;
+    if (!confirm(`清空「${activeLibraryName}」里的聊天记录和分支？`)) return;
     try {
       await post('/api/chat/clear');
-      branchHint.classList.remove('show');
+      clearBranchEdit();
       chatBox.innerHTML = '';
       loadChat();
       refreshStatus();
@@ -1165,13 +871,13 @@
     const list = $('#short-list');
     list.innerHTML = '';
     if (!data.count) {
-      list.append(el('div', 'empty-hint', '短期记忆是空的。到「导入经历」写几段，或者等着下次睡觉。'));
+      list.append(el('div', 'empty-hint', '暂无短期记忆。可以导入文本或小说。'));
       return;
     }
     for (const record of data.records.slice().reverse()) {
       const card = el('div', 'card');
       const head = el('div', 'card-head');
-      head.append(el('span', 'time', record.timestamp || '?'));
+      if (!data.synthetic_time) head.append(el('span', 'time', record.timestamp || '?'));
       if (record.source === 'chat') head.append(el('span', 'tag gold', '聊天'));
       if ((record.repeat_count || 1) > 1) head.append(el('span', 'tag', '重复 ×' + record.repeat_count));
       card.append(head);
@@ -1189,19 +895,24 @@
 
   $('#short-refresh').addEventListener('click', () => { loadShort(); refreshStatus(); });
 
-  $('#sleep-btn').addEventListener('click', async () => {
+  const sleepBtn = $('#sleep-btn');
+  sleepBtn.addEventListener('click', async () => {
+    sleepBtn.disabled = true;
     try {
       await post('/api/sleep');
-      startJobPolling();
-    } catch (err) { alert(errorText(err)); }
+      startJobPolling('sleep');
+    } catch (err) {
+      sleepBtn.disabled = false;
+      alert(errorText(err));
+    }
   });
 
   // ---------- 长期记忆 ----------
 
-  function longCard(record) {
+  function longCard(record, syntheticTime) {
     const card = el('div', 'card');
     const head = el('div', 'card-head');
-    head.append(el('span', 'time', record.timestamp || '?'));
+    if (!syntheticTime) head.append(el('span', 'time', record.timestamp || '?'));
     if ((record.repeat_count || 1) > 1) head.append(el('span', 'tag', '出现 ' + record.repeat_count + ' 次'));
     if (record.similarity !== undefined) head.append(el('span', 'tag blue', '相似度 ' + record.similarity.toFixed(2)));
     card.append(head);
@@ -1212,7 +923,7 @@
       details.append(el('summary', null, `历次出现（${record.occurrences.length}）与原文`));
       for (const item of record.occurrences) {
         const occ = el('div', 'occ');
-        occ.append(el('span', 'time', item.timestamp || '?'));
+        if (!syntheticTime) occ.append(el('span', 'time', item.timestamp || '?'));
         occ.append(el('span', null, item.summary || ''));
         if (item.raw_content) occ.append(el('div', 'occ-raw', item.raw_content));
         details.append(occ);
@@ -1235,7 +946,7 @@
         list.append(el('div', 'empty-hint', q ? '没有搜到相关的长期记忆。' : '长期记忆是空的。先导入经历，再睡一觉。'));
         return;
       }
-      for (const record of data.records) list.append(longCard(record));
+      for (const record of data.records) list.append(longCard(record, data.synthetic_time));
     } catch (err) {
       list.innerHTML = '';
       list.append(el('div', 'empty-hint', '加载失败：' + errorText(err)));
@@ -1251,7 +962,7 @@
     loadLong('');
   });
   $('#long-clear').addEventListener('click', async () => {
-    if (!confirm('清空长期记忆无法撤销，确定继续？')) return;
+    if (!confirm(`清空「${activeLibraryName}」的长期记忆？此操作无法撤销。`)) return;
     try {
       const result = await post('/api/long/clear', { confirm: true });
       alert(`已删除 ${result.deleted} 条长期记忆。`);
@@ -1260,14 +971,14 @@
     } catch (err) { alert(errorText(err)); }
   });
 
-  // ---------- 睡眠日志 ----------
+  // ---------- 整理记录 ----------
 
   async function loadLog() {
     const list = $('#log-list');
     const data = await api('/api/sleep-log?limit=300');
     list.innerHTML = '';
     if (!data.entries.length) {
-      list.append(el('div', 'empty-hint', '还没有睡眠记录。整理过短期记忆后，这里会记下每条经历的去向。'));
+      list.append(el('div', 'empty-hint', '暂无整理记录。'));
       return;
     }
     for (const entry of data.entries) {
@@ -1288,110 +999,488 @@
 
   // ---------- 导入经历 ----------
 
+
   const ingestText = $('#ingest-text');
   const ingestBtn = $('#ingest-btn');
+  const ingestFile = $('#ingest-file');
+  const catScene = $('#cat-scene');
+  let handoff = false;
+  let handoffIsNovel = false;
+  let handoffTimer;
 
-  $('#ingest-file-btn').addEventListener('click', () => $('#ingest-file').click());
+  function showHandoff(isNovel) {
+    handoff = true;
+    handoffIsNovel = isNovel;
+    clearTimeout(handoffTimer);
+    renderScene();
+    handoffTimer = setTimeout(() => {
+      handoff = false;
+      renderScene();
+    }, 1800);
+  }
 
-  $('#ingest-file').addEventListener('change', (event) => {
-    const file = event.target.files[0];
+  function ingestFeedback(message, error = false) {
+    const feedback = $('#ingest-feedback');
+    feedback.textContent = message;
+    feedback.classList.toggle('error', error);
+  }
+
+  async function acceptFile(file) {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      ingestText.value = String(reader.result || '').replace(/^\uFEFF/, '');
-    };
-    reader.readAsText(file, 'utf-8');
+    switchTab('ingest');
+    if (!/\.txt$/i.test(file.name)) {
+      ingestFeedback('请选择 UTF-8 编码的 TXT 文件。', true);
+      return;
+    }
+    try {
+      ingestText.value = (await file.text()).replace(/^\uFEFF/, '');
+      $('#ingest-filename').textContent = file.name;
+      ingestFeedback('已读取文件。确认内容后，点击「导入」。');
+      showHandoff(false);
+    } catch (err) {
+      ingestFeedback('文件读取失败：' + errorText(err), true);
+    }
+  }
+
+  function makeDropTarget(target, receiveFile, badDrop) {
+    target.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      target.classList.add('is-dragging');
+    });
+    target.addEventListener('dragleave', (event) => {
+      if (!target.contains(event.relatedTarget)) target.classList.remove('is-dragging');
+    });
+    target.addEventListener('drop', (event) => {
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      target.classList.remove('is-dragging');
+      if (event.dataTransfer.files.length !== 1) {
+        badDrop();
+        return;
+      }
+      receiveFile(event.dataTransfer.files[0]);
+    });
+  }
+
+  makeDropTarget($('#file-drop'), acceptFile, () => ingestFeedback('请每次递一份 TXT 文件。', true));
+  $('#ingest-file-btn').addEventListener('click', () => ingestFile.click());
+  ingestFile.addEventListener('change', (event) => {
+    acceptFile(event.target.files[0]);
     event.target.value = '';
   });
-
-  $('#ingest-reset').addEventListener('click', () => { ingestText.value = ''; });
+  $('#ingest-reset').addEventListener('click', () => {
+    ingestText.value = '';
+    $('#ingest-filename').textContent = '拖入 TXT 文件';
+    ingestFeedback('');
+  });
 
   ingestBtn.addEventListener('click', async () => {
     const text = ingestText.value.trim();
-    if (!text) { alert('先把经历粘贴进来。'); return; }
+    if (!text) {
+      ingestFeedback('请先递一份 TXT 文件，或粘贴一段经历。', true);
+      return;
+    }
     ingestBtn.disabled = true;
+    ingestFeedback('');
     try {
-      await post('/api/ingest', { text });
-      startJobPolling();
+      const data = await post('/api/ingest', { text });
+      handoff = false;
+      startJobPolling('ingest', data.total);
     } catch (err) {
-      alert(errorText(err));
-    } finally {
       ingestBtn.disabled = false;
+      ingestFeedback(errorText(err), true);
     }
   });
 
-  // ---------- 后台任务面板 ----------
 
-  let jobTimer = null;
+  const novelStart = $('#novel-start');
+  const novelFile = $('#novel-file');
+  const novelResume = $('#novel-resume');
+  let novelUpload = null;
+  let novelReading = 0;
+  let novelRequestBusy = false;
+
+  let novelOutput = null;
+  let lastNovelSelection;
+
+  function novelFeedback(message, error = false) {
+    const feedback = $('#novel-feedback');
+    feedback.textContent = message;
+    feedback.classList.toggle('error', error);
+  }
+
+  function syncNovelButtons() {
+    const disabled = novelRequestBusy || novelReading > 0 || Boolean(currentJob?.running);
+    novelStart.disabled = disabled;
+    novelResume.disabled = disabled;
+    $('#novel-choice-list').querySelectorAll('button').forEach(button => { button.disabled = disabled; });
+  }
+
+  async function acceptNovel(file) {
+    if (!file) return;
+    switchTab('novel');
+    if (!/\.txt$/i.test(file.name) || !file.size || file.size > 12 * 1024 * 1024) {
+      novelFeedback('请选择有内容、且小于 12 MB 的 TXT 文件。', true);
+      return;
+    }
+    novelReading += 1;
+    syncNovelButtons();
+    try {
+      const bytes = await file.arrayBuffer();
+      let text;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch (error) {
+        text = new TextDecoder('gb18030', { fatal: true }).decode(bytes);
+      }
+      if (!text.trim() || text.includes('\0')) throw new Error('文件没有可读取的纯文本。');
+      novelUpload = {text, title: file.name.replace(/\.txt$/i, '')};
+      $('#novel-filename').textContent = file.name;
+      $('#novel-filesize').textContent = new Intl.NumberFormat('zh-CN').format(text.length) + ' 字符';
+      novelFeedback('已读取小说文件。');
+      if (currentJob?.error) renderNovelJob(currentJob);
+      showHandoff(true);
+    } catch (error) {
+      novelFeedback('读取小说失败：' + errorText(error), true);
+    } finally {
+      novelReading -= 1;
+      syncNovelButtons();
+    }
+  }
+
+  const badNovelDrop = () => {
+    switchTab('novel');
+    novelFeedback('请每次递一本 TXT 小说。', true);
+  };
+  makeDropTarget(catScene, acceptNovel, badNovelDrop);
+  makeDropTarget($('#novel-drop'), acceptNovel, badNovelDrop);
+  $('#novel-file-btn').addEventListener('click', () => novelFile.click());
+  novelFile.addEventListener('change', (event) => {
+    acceptNovel(event.target.files[0]);
+    event.target.value = '';
+  });
+
+  async function beginNovel(selection) {
+    if (novelRequestBusy || currentJob?.running) return;
+    if (!$('#novel-form').reportValidity()) return;
+    if (!novelUpload) {
+      novelFeedback('请先选择小说 TXT。刷新后需要重新选择原文件。', true);
+      return;
+    }
+    const body = {
+      ...novelUpload,
+      character: $('#novel-character').value.trim(),
+      cutoff: $('#novel-cutoff').value.trim(),
+    };
+    if (selection !== undefined) body.selection = selection;
+    lastNovelSelection = selection;
+    await launchNovel('/api/novel/import', body);
+  }
+
+  async function launchNovel(path, body) {
+    novelRequestBusy = true;
+    syncNovelButtons();
+    novelFeedback('');
+    try {
+      await post(path, body);
+
+      handoff = false;
+      startJobPolling('novel');
+    } catch (error) {
+      novelFeedback(errorText(error), true);
+    } finally {
+      novelRequestBusy = false;
+      syncNovelButtons();
+    }
+  }
+
+  $('#novel-form').addEventListener('submit', event => {
+    event.preventDefault();
+    beginNovel();
+  });
+  novelResume.addEventListener('click', () => {
+    switchTab('novel');
+    if (novelRequestBusy || currentJob?.running) return;
+    if (currentJob?.draft) launchNovel('/api/novel/resume');
+    else beginNovel(lastNovelSelection);
+  });
+
+  function renderNovelJob(job) {
+    const result = job.kind === 'novel' ? job.result : null;
+    const choices = result?.state === 'choose_cutoff';
+    $('#novel-choices').classList.toggle('hidden', !choices);
+    $('#novel-ready').classList.toggle('hidden', result?.state !== 'ready');
+    novelResume.classList.toggle('hidden', !(job.kind === 'novel' && job.error));
+    novelResume.textContent = job.draft ? '继续导入与整理' : '从已保存的进度继续';
+    if (choices) {
+      const list = $('#novel-choice-list');
+      if (!$('#novel-character').value) $('#novel-character').value = result.character;
+      if (!$('#novel-cutoff').value) $('#novel-cutoff').value = result.cutoff;
+      list.replaceChildren();
+      result.matches.forEach((match, index) => {
+        const button = el('button', 'ghost novel-choice');
+        button.type = 'button';
+        button.append(el('strong', null, '选用这里作为截止点'), el('span', null, '…' + match.excerpt));
+        button.addEventListener('click', () => beginNovel(index));
+        list.append(button);
+      });
+    } else if (result?.state === 'ready') {
+      $('#novel-ready-title').textContent = result.library.name + ' 已准备好';
+    }
+    syncNovelButtons();
+  }
+
+  $('#novel-open').addEventListener('click', openNovelLibrary);
+  function openNovelLibrary() {
+    if (currentJob?.result?.state === 'ready') switchTab('chat');
+  }
+
+  function promptText(profile) {
+    return [
+      '人物：' + profile.character, '截止点：' + profile.cutoff,
+      '【人格设定】\n' + profile.persona,
+      '【当前动机】\n' + profile.motivation,
+      '【打分口径】\n' + profile.scoring_rules,
+      '【聊天系统提示词】\n' + profile.chat_prompt,
+      '【记忆编码系统提示词】\n' + profile.encoding_prompt,
+    ].join('\n\n');
+  }
+
+  async function loadNovelOutput() {
+    try {
+      novelOutput = (await api('/api/novel/result')).novel;
+      $('#novel-output').classList.toggle('hidden', !novelOutput);
+      if (!novelOutput) return;
+      $('#novel-output-summary').textContent = '人物：' + novelOutput.character + ' · 截止点：' + novelOutput.cutoff +
+        (novelOutput.synthetic_time ? ' · 时间标记为内部排序编号' : '');
+      $('#novel-prompts-preview').textContent = promptText(novelOutput);
+      $('#novel-entries-preview').textContent = novelOutput.information;
+    } catch (error) {
+      novelFeedback('读取角色档案失败：' + errorText(error), true);
+    }
+  }
+
+  function downloadNovelFile(filename, text) {
+    const href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const link = el('a');
+    link.href = href;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+
+  $('#novel-download').addEventListener('click', () => {
+    if (novelOutput) downloadNovelFile('information.txt', novelOutput.information);
+  });
+  $('#novel-download-prompts').addEventListener('click', () => {
+    if (novelOutput) downloadNovelFile('character-prompts.txt', promptText(novelOutput));
+  });
+
+
   const jobPanel = $('#job-panel');
+  let currentJob = null;
+  let polling = false;
+  let lastCountSync = 0;
+  let noteUntil = 0;
+  const novelScenes = {
+    locate: ['reading', '定位截止点', '沿着原文找到情节结束的位置。', 'read'],
+    timeline: ['reading', '正在解析小说', '找到这个人物在截止点前已经知道的经历。', 'read'],
+    rewrite: ['reading', '正在改写经历', '把事件写成角色自己的回忆。', 'read'],
+    persona: ['remember', '正在生成角色提示词', '整理由经历得出的人格、动机和评分规则。', 'remember'],
+    remember: ['remember', '正在写入短期记忆', '把生成的经历逐条写入角色的短期记忆。', 'remember'],
+    sleep: ['sleep', '正在整理记忆', '给记忆评分，将相近的经历归到一起。', 'sleep'],
+    archive: ['ready', '正在保存记忆库', '记忆、角色提示词和经历文本已准备保存。', 'archive'],
+  };
+
+  function renderScene() {
+    const job = currentJob;
+    let pose = 'idle';
+    let title = '暂无运行中的任务';
+    let detail = '可拖放小说 TXT 到此处开始导入。';
+    let step = '';
+    let done = [];
+    if (job?.running && job.kind === 'novel') {
+      [pose, title, detail, step] = novelScenes[job.phase] || novelScenes.locate;
+      const steps = ['read', 'remember', 'sleep', 'archive'];
+      done = steps.slice(0, steps.indexOf(step));
+    } else if (job?.running && (job.kind === 'sleep' || job.phase === 'sleep')) {
+      pose = 'sleep';
+      title = '正在整理记忆';
+      detail = '系统正在整理本批短期记忆。';
+      step = 'sleep';
+    } else if (job?.running && job.kind === 'ingest') {
+      const writing = job.phase === 'remember' || Date.now() < noteUntil;
+      pose = writing ? 'remember' : 'reading';
+      title = writing ? '正在写入短期记忆' : '正在解析文本';
+      detail = writing && job.done
+        ? '已写入 ' + job.done + ' 条短期记忆。'
+        : '按段阅读原文，提取一条短期记忆。';
+      step = writing ? 'remember' : 'read';
+      if (writing) done = ['read'];
+    } else if (handoff) {
+      pose = 'handoff';
+      title = '文件已就绪';
+      detail = handoffIsNovel ? '请填写人物姓名和截止点。' : '确认预览内容，点击「导入」。';
+    } else if (streamBusy) {
+      pose = 'thinking';
+      title = '正在生成回复';
+      detail = '按问题判断是否从当前库里找回记忆。';
+    } else if (job?.error) {
+      title = '处理未完成';
+      detail = '处理遇到问题，详情在下方。';
+    } else if (job?.result?.state === 'choose_cutoff') {
+      title = '找到几处相似情节';
+      detail = '在「小说导入」选择一段原文作为截止点。';
+    } else if (job?.result?.state === 'ready') {
+      pose = 'ready';
+      title = '角色记忆已写入当前库';
+      detail = '与角色聊天，或查看并下载角色档案。';
+      done = ['read', 'remember', 'sleep', 'archive'];
+    } else if (job?.result && job.kind === 'ingest') {
+      pose = 'ready';
+      title = '文本导入完成';
+      detail = '每累计 10 条短期记忆会自动整理。';
+      done = ['read', 'remember'];
+    } else if (job?.result && job.kind === 'sleep') {
+      title = '整理完成';
+      detail = '可在整理记录中查看明细。';
+      done = ['sleep'];
+      if ((job.result.totals?.save || 0) + (job.result.totals?.merge || 0)) {
+        pose = 'ready';
+        done.push('archive');
+      }
+    }
+    if (job?.running && job.total) detail += '（' + job.done + ' / ' + job.total + '）';
+    catScene.dataset.pose = pose;
+    catScene.dataset.novelPhase = job?.kind === 'novel' && job.running ? (job.phase || 'locate') : '';
+    if ($('#scene-title').textContent !== title) $('#scene-title').textContent = title;
+    if ($('#scene-detail').textContent !== detail) $('#scene-detail').textContent = detail;
+    $('#journey').querySelectorAll('li').forEach((item) => {
+      const key = item.dataset.step;
+      item.classList.toggle('is-current', key === step);
+      item.classList.toggle('is-done', done.includes(key));
+      if (key === step) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+    });
+  }
 
   function describeResult(job) {
     if (job.error) return '任务出错：' + job.error;
     if (!job.result) return '';
+    if (job.kind === 'novel') {
+      if (job.result.state === 'choose_cutoff') return '请在「小说导入」确认一处截止情节。';
+      const { entries, undated, sleep } = job.result;
+      const totals = sleep.totals;
+      const summary = '已生成 ' + entries + ' 段经历。长期记忆新增 ' + (totals.save || 0) +
+        ' 条、合并 ' + (totals.merge || 0) + ' 条。剩余短期记忆 ' + sleep.short_count + ' 条。';
+      return undated ? summary + '另有 ' + undated + ' 段因日期或时刻无法确认而跳过。' : summary;
+    }
     if (job.kind === 'ingest') {
-      return `导入完成：新增 ${job.result.imported} 条短期记忆，短期库现有 ${job.result.short_count} 条。`;
+      return '导入完成：新增 ' + job.result.imported + ' 条短期记忆，短期库现有 ' + job.result.short_count + ' 条。';
     }
-    if (job.kind === 'sleep') {
-      const names = { save: '存入', merge: '合并', forget: '遗忘', already_saved: '已入库' };
-      const parts = Object.entries(job.result.totals || {}).map(([key, value]) => `${names[key] || key} ${value} 条`);
-      return `整理完成：${parts.join('，') || '没有可整理的记录'}。短期库剩 ${job.result.short_count} 条，长期库 ${job.result.long_count} 条。`;
-    }
-    return '';
+    const parts = Object.entries(job.result.totals || {}).map(([key, value]) => {
+      const label = decisionStyle[key]?.[0] || key;
+      return label + ' ' + value + ' 条';
+    });
+    return '整理完成：' + (parts.join('，') || '没有可整理的记录') + '。短期库剩 ' +
+      job.result.short_count + ' 条，长期库 ' + job.result.long_count + ' 条。';
   }
 
   function renderJob(job) {
-    $('#job-title').textContent = job.kind === 'ingest' ? '导入经历' : job.kind === 'sleep' ? '睡眠整理' : '任务';
-    $('#job-stage').textContent = job.stage || '';
+    if (job.kind === 'ingest' && job.done > (currentJob?.done || 0)) {
+      noteUntil = Date.now() + 1050;
+    }
+    currentJob = job;
+    ingestBtn.disabled = job.running;
+    sleepBtn.disabled = job.running;
+    renderNovelJob(job);
+    if (!job.kind) return;
+    jobPanel.classList.remove('hidden');
+    $('#job-title').textContent = { ingest: '文本导入进度', novel: '小说导入进度', sleep: '整理进度' }[job.kind];
     const total = job.total || 0;
-    const pct = total ? Math.round((job.done / total) * 100) : (job.running ? 4 : 100);
-    $('#job-bar').style.width = pct + '%';
+    const unit = { locate: ' 块', timeline: ' 块', rewrite: ' 批', persona: ' 步', archive: ' 步' }[job.phase] || ' 条';
+    $('#job-count').textContent = total ? job.done + ' / ' + total + unit : '';
+    $('#job-stage').textContent = job.stage || '';
+    const progress = $('#job-progress');
+    progress.max = total || 1;
+    if (job.running && !total) progress.removeAttribute('value');
+    else progress.value = total ? job.done : (job.error ? 0 : 1);
     const log = $('#job-log');
-    log.textContent = job.log.join('\n');
-    log.scrollTop = log.scrollHeight;
+    const transcript = job.log.join('\n');
+    if (log.textContent !== transcript) {
+      log.textContent = transcript;
+      log.scrollTop = log.scrollHeight;
+    }
     const result = $('#job-result');
-    result.textContent = describeResult(job);
+    const description = describeResult(job);
+    if (result.textContent !== description) result.textContent = description;
     result.classList.toggle('error', Boolean(job.error));
+    renderScene();
   }
 
   async function pollJob() {
     let job;
-    try { job = await api('/api/job'); } catch (err) { return; }
+    try {
+      job = await api('/api/job');
+    } catch (err) {
+      $('#job-stage').textContent = '暂时无法读取进度，正在重连。';
+      setTimeout(pollJob, 1500);
+      return;
+    }
     renderJob(job);
-    if (!job.running) {
-      clearInterval(jobTimer);
-      jobTimer = null;
-      refreshStatus();
-      const active = document.querySelector('.tab-panel.active');
-      if (active) {
-        if (active.id === 'tab-short') loadShort();
-        if (active.id === 'tab-log') loadLog();
-        if (active.id === 'tab-long') loadLong($('#long-search').value);
+    if (job.running) {
+      if (['remember','sleep','archive'].includes(job.phase) && Date.now() - lastCountSync > 2400) {
+        lastCountSync = Date.now();
+        refreshStatus();
       }
+      setTimeout(pollJob, 450);
+      return;
+    }
+    polling = false;
+    refreshStatus();
+    const kind = document.querySelector('.tab-panel.active')?.id.slice(4);
+    if (['novel', 'short', 'log', 'long'].includes(kind)) {
+      Promise.resolve(loaders[kind]()).catch(() => {});
     }
   }
 
-  function startJobPolling() {
-    jobPanel.classList.remove('hidden');
-    if (jobTimer) return;
-    pollJob();
-    jobTimer = setInterval(pollJob, 800);
+  function watchJob() {
+    if (polling) return;
+    polling = true;
+    setTimeout(pollJob, 450);
   }
 
-  $('#job-close').addEventListener('click', () => jobPanel.classList.add('hidden'));
+  function startJobPolling(kind, total = 0) {
+    noteUntil = 0;
+    renderJob({ kind, total, done: 0, running: true, stage: '准备中…', log: [] });
+    watchJob();
+  }
 
-  // ---------- 启动 ----------
-
-  refreshStatus();
-  switchTab('chat');
-  loadSettings().then((data) => {
-    if (!data.chat.configured || !data.embedding.configured) {
-      switchTab('settings');
-      $('#chat-base').focus();
-    }
-  }).catch(() => {
-    switchTab('settings');
-  });
-  api('/api/job').then((job) => { if (job.running) startJobPolling(); }).catch(() => {});
+  loadLibraries().then(() => {
+    switchTab('chat');
+    loadSettings().catch(() => $('#setup-link').classList.remove('hidden'));
+    if (!activeLibrary) return;
+    refreshStatus();
+    setInterval(async () => {
+      if (polling || document.hidden) return;
+      try {
+        const job = await api('/api/job');
+        if (polling || !job.kind) return;
+        if (job.running || JSON.stringify(job) !== JSON.stringify(currentJob)) {
+          renderJob(job);
+          if (job.running) watchJob();
+          else { refreshStatus(); if ($('#tab-novel').classList.contains('active')) loadNovelOutput(); }
+        }
+      } catch { /* The next interval reconnects. */ }
+    }, 2500);
+    api('/api/job').then((job) => {
+      if (currentJob) return;
+      renderJob(job);
+      if (job.running) watchJob();
+    }).catch(() => {});
+  }).catch((err) => alert(errorText(err)));
 })();
 </script>
 </body>

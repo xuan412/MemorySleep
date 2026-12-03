@@ -8,13 +8,14 @@ from uuid import uuid4
 
 from filelock import FileLock
 
-from config import SHORT_MEMORY_FILE as MEMORY_FILE
+import config
+import memory_systems
 from schemas import MemoryRecord
 
 
-def _read_memory() -> list:
+def _read_memory(path: Path) -> list:
     try:
-        with open(MEMORY_FILE, encoding="utf-8") as file:
+        with open(path, encoding="utf-8") as file:
             records = json.load(file)
     except FileNotFoundError:
         return []
@@ -24,24 +25,25 @@ def _read_memory() -> list:
     return records
 
 
-def _write_memory(records: list) -> None:
+def _write_memory(path: Path, records: list) -> None:
     """先写完整的临时文件，再替换原文件。"""
     with NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=Path(MEMORY_FILE).parent, delete=False,
+        mode="w", encoding="utf-8", dir=path.parent, delete=False,
     ) as file:
         temporary_path = Path(file.name)
         try:
             json.dump(records, file, ensure_ascii=False, indent=2)
             file.close()
-            os.replace(temporary_path, MEMORY_FILE)
+            os.replace(temporary_path, path)
         finally:
             file.close()
             temporary_path.unlink(missing_ok=True)
 
 
 def load_memory() -> list:
-    with FileLock(f"{MEMORY_FILE}.lock"):
-        records = _read_memory()
+    path = memory_systems.data_path(config.SHORT_MEMORY_FILE)
+    with FileLock(f"{path}.lock"):
+        records = _read_memory(path)
         changed = False
         for record in records:
             # 兼容以前没有编号的短期记忆。
@@ -49,22 +51,24 @@ def load_memory() -> list:
                 record["id"] = uuid4().hex
                 changed = True
         if changed:
-            _write_memory(records)
+            _write_memory(path, records)
         return records
 
 
 def save_memory(memories: list) -> None:
-    with FileLock(f"{MEMORY_FILE}.lock"):
-        _write_memory(memories)
+    path = memory_systems.data_path(config.SHORT_MEMORY_FILE)
+    with FileLock(f"{path}.lock"):
+        _write_memory(path, memories)
 
 
 def append_record(record: MemoryRecord) -> dict:
     item = record.model_dump()
     item["id"] = uuid4().hex
-    with FileLock(f"{MEMORY_FILE}.lock"):
-        memories = _read_memory()
+    path = memory_systems.data_path(config.SHORT_MEMORY_FILE)
+    with FileLock(f"{path}.lock"):
+        memories = _read_memory(path)
         memories.append(item)
-        _write_memory(memories)
+        _write_memory(path, memories)
     return item
 
 
@@ -72,10 +76,11 @@ def remove_records(processed_ids: set) -> None:
     """删除本次处理过的记忆，保留整理开始后新写入的记录。"""
     if not processed_ids:
         return
-    with FileLock(f"{MEMORY_FILE}.lock"):
+    path = memory_systems.data_path(config.SHORT_MEMORY_FILE)
+    with FileLock(f"{path}.lock"):
         remaining = []
-        for record in _read_memory():
+        for record in _read_memory(path):
             if isinstance(record, dict) and record.get("id") in processed_ids:
                 continue
             remaining.append(record)
-        _write_memory(remaining)
+        _write_memory(path, remaining)

@@ -7,6 +7,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 import config
+import character_profile
 import short_memory_store
 import vector_store
 from models import structured_output
@@ -22,16 +23,20 @@ class RecallPlan(BaseModel):
 
 
 def plan_retrieval(model, turns: list, question: str) -> RecallPlan:
+    role = character_profile.current()
     lines = []
     first = max(0, len(turns) - config.PLAN_HISTORY_TURNS)
     for turn in turns[first:]:
-        lines.append(f"路人：{turn['user']}\n福贵：{turn['assistant']}")
+        lines.append(f"用户：{turn['user']}\n{role.character or '助手'}：{turn['assistant']}")
     prompt = config.PLAN_PROMPT.format(
-        now=config.NOW,
-        history="\n".join(lines) or "（刚碰面，还没聊）",
+        character=role.character or "通用助手",
+        now=role.story_time if not role.synthetic_time else role.cutoff,
+        history="\n".join(lines) or "暂无对话",
         question=question,
         max_queries=config.MAX_RECALL_QUERIES,
     )
+    if role.synthetic_time:
+        prompt += "\n原著时间无法确定，检索时只用关键词，不生成日期过滤条件。"
     plan = structured_output(model, RecallPlan).invoke([SystemMessage(prompt)])
     if plan is None:
         raise ValueError("聊天模型没有按要求返回检索计划。")
@@ -42,8 +47,8 @@ def plan_retrieval(model, turns: list, question: str) -> RecallPlan:
         if query and query not in queries:
             queries.append(query)
     plan.queries = queries[:config.MAX_RECALL_QUERIES]
-    plan.start_time = plan.start_time.strip().replace("T", " ")
-    plan.end_time = plan.end_time.strip().replace("T", " ")
+    plan.start_time = "" if role.synthetic_time else plan.start_time.strip().replace("T", " ")
+    plan.end_time = "" if role.synthetic_time else plan.end_time.strip().replace("T", " ")
     return plan
 
 
@@ -61,7 +66,7 @@ def in_range(timestamp: str, start: str, end: str) -> bool:
 def freshness(timestamp: str) -> float:
     try:
         then = datetime.fromisoformat(timestamp[:10])
-        now = datetime.fromisoformat(config.NOW[:10])
+        now = datetime.fromisoformat(character_profile.current().story_time[:10])
     except (ValueError, TypeError):
         return 0.0
     days = max((now - then).days, 0)

@@ -28,7 +28,7 @@ python -m venv "%env_dir%" || goto failed
 
 :install
 echo [2/3] Installing project dependencies...
-"%env_python%" -m pip install langchain-openai langchain-core python-dotenv pydantic chromadb filelock openai || goto failed
+"%env_python%" -m pip install langchain-openai langchain-core python-dotenv pydantic chromadb filelock openai "httpx[socks]" || goto failed
 
 echo [3/3] Checking installed dependencies...
 "%env_python%" -m pip check || goto failed

@@ -1,4 +1,4 @@
-"""在终端与福贵聊天。聊天记录按节点树保存，支持重试和分支。"""
+"""终端对话。聊天记录支持重试和分支。"""
 
 import json
 import os
@@ -9,6 +9,8 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 import config
+import character_profile
+import memory_systems
 import tools
 from models import get_llm
 
@@ -44,7 +46,7 @@ def _migrate(turns: list) -> dict:
 
 def _read_state() -> tuple:
     try:
-        with open(config.CHAT_HISTORY_FILE, encoding="utf-8") as file:
+        with open(memory_systems.data_path(config.CHAT_HISTORY_FILE), encoding="utf-8") as file:
             data = json.load(file)
     except FileNotFoundError:
         return _empty_state(), False
@@ -60,7 +62,7 @@ def _read_state() -> tuple:
 
 
 def _write_state(state: dict) -> None:
-    target = Path(config.CHAT_HISTORY_FILE)
+    target = memory_systems.data_path(config.CHAT_HISTORY_FILE)
     with NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, delete=False) as file:
         temporary = Path(file.name)
         try:
@@ -164,7 +166,7 @@ def append_turn(parent, user: str, assistant: str, recall=None) -> dict:
         "seq": state["seq"],
         "user": user,
         "assistant": assistant,
-        "time": config.NOW,
+        "time": character_profile.current().story_time,
         "recall": recall or {},
     }
     state["nodes"][node["id"]] = node
@@ -215,17 +217,19 @@ def format_memories(current: tuple, recent: tuple) -> str:
     return "\n".join(lines) or "（没有查到记忆）"
 
 
-def answer(model, turns: list, question: str, memories: str) -> str:
-    prompt = config.ANSWER_SYSTEM.format(
-        now=config.NOW, persona=config.PERSONA, motivation=config.MOTIVATION, memories=memories,
-    )
+def build_answer_messages(turns: list, question: str, memories: str) -> list:
+    prompt = character_profile.answer_prompt(character_profile.current(), memories)
     messages = [SystemMessage(prompt)]
     first = max(0, len(turns) - config.HISTORY_TURNS)
     for turn in turns[first:]:
         messages.append(HumanMessage(turn["user"]))
         messages.append(AIMessage(turn["assistant"]))
     messages.append(HumanMessage(question))
-    return model.invoke(messages).content.strip()
+    return messages
+
+
+def answer(model, turns: list, question: str, memories: str) -> str:
+    return model.invoke(build_answer_messages(turns, question, memories)).content.strip()
 
 
 def chat_once(turns: list, question: str, model=None) -> tuple:
@@ -253,22 +257,29 @@ def chat_once(turns: list, question: str, model=None) -> tuple:
     return note, reply, recall
 
 
+@memory_systems.in_active_system
 def main() -> None:
+    if not memory_systems.current_id():
+        print("请先新建记忆库。")
+        return
     turns = load_history()
-    print(f"福贵蹲在村口。现在是 {config.NOW}。输入 exit 结束。")
+    role = character_profile.current()
+    label = role.character or "助手"
+    time_label = role.cutoff if role.synthetic_time else role.story_time
+    print(f"{label} · {time_label}。输入 exit 结束。")
     model = None
 
     while True:
         try:
             question = input("\n你：").strip()
         except (EOFError, KeyboardInterrupt):
-            print("\n福贵：走了啊。")
+            print("\n对话已结束。")
             break
 
         if not question:
             continue
         if question.lower() in {"exit", "quit", "退出", "再见", "拜拜"}:
-            print("福贵：慢走。")
+            print("对话已结束。")
             break
 
         if model is None:
@@ -278,7 +289,7 @@ def main() -> None:
         node = append_turn(parent, question, reply, recall)
         turns.append(node)
         print(f"  {note}")
-        print(f"福贵：{reply}")
+        print(f"{label}：{reply}")
 
 
 if __name__ == "__main__":
